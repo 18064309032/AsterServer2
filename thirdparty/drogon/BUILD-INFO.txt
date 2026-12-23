@@ -1,0 +1,6 @@
+Drogon 1.9.12, Trantor bundled commit 5000e2a72687232c8675b28ce86a29ed7d44309e, JsonCpp 1.9.6
+Debug rebuilt with MSVC 19.44.35222, Windows x64, C++20, /MDd, CMAKE_DEBUG_POSTFIX=d.
+Features: OpenSSL, c-ares, Brotli, SQLite3, PostgreSQL pipeline, MariaDB.
+C ABI dependencies use the existing Release DLLs shared by both configurations.
+Build environment and log: D:/Aster/AsterServer-Build/debug-sdk
+No package-manager toolchain is used to build this SDK or AsterServer.

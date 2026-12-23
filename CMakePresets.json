@@ -1,0 +1,27 @@
+{
+    "version": 6,
+    "configurePresets": [
+        {
+            "name": "windows",
+            "displayName": "Windows MSVC x64",
+            "generator": "Visual Studio 17 2022",
+            "architecture": "x64",
+            "binaryDir": "${sourceDir}/../AsterServer-Build",
+            "cacheVariables": {}
+        }
+    ],
+    "buildPresets": [
+        {
+            "name": "release",
+            "configurePreset": "windows",
+            "configuration": "Release",
+            "jobs": 20
+        },
+        {
+            "name": "debug",
+            "configurePreset": "windows",
+            "configuration": "Debug",
+            "jobs": 20
+        }
+    ]
+}
