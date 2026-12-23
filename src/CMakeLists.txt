@@ -1,3 +1,8 @@
+add_library(AsterError OBJECT astererror.h astererror.cpp)
+if(MSVC)
+    target_compile_options(AsterError PRIVATE /W4 /utf-8 /permissive- /wd4828 /external:W0)
+endif()
+
 add_library(AsterDate OBJECT asterdate.h asterdate.cpp)
 if(MSVC)
     target_compile_options(AsterDate PRIVATE /W4 /utf-8 /permissive- /wd4828 /external:W0)
@@ -153,7 +158,7 @@ target_include_directories(AsterServer PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 
 target_link_libraries(AsterServer PRIVATE
     AsterMarginRate AsterCommissionRate AsterOrderRequest AsterOrderAction AsterInvestor AsterTradingBook AsterBarBuilder AsterBarBuilderGroup
-    AsterAccount AsterPositionDetail AsterPosition AsterTrade AsterOrder AsterBar AsterInterval AsterTick AsterPriceLevel AsterMarket AsterInstrument AsterProduct AsterExchange AsterDate AsterTime AsterTimeRange AsterTradingHours AsterTradingDay AsterTradingCalendar AsterTimeZone AsterDateTime AsterDependency::drogon CTP::thostmduserapi_se CTP::thosttraderapi_se)
+    AsterError AsterAccount AsterPositionDetail AsterPosition AsterTrade AsterOrder AsterBar AsterInterval AsterTick AsterPriceLevel AsterMarket AsterInstrument AsterProduct AsterExchange AsterDate AsterTime AsterTimeRange AsterTradingHours AsterTradingDay AsterTradingCalendar AsterTimeZone AsterDateTime AsterDependency::drogon CTP::thostmduserapi_se CTP::thosttraderapi_se)
 
 add_custom_command(TARGET AsterServer POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different

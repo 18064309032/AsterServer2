@@ -9,6 +9,7 @@ function(add_aster_test model)
     add_test(NAME ${model} COMMAND ${model}Test)
 endfunction()
 
+add_aster_test(AsterError)
 add_aster_test(AsterTimeRange AsterTime)
 add_aster_test(AsterTradingHours AsterTimeRange AsterTime)
 add_aster_test(AsterTradingDay AsterDate)
