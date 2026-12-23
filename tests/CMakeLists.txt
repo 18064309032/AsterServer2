@@ -10,6 +10,11 @@ function(add_aster_test model)
 endfunction()
 
 add_aster_test(AsterError)
+add_aster_test(AsterMdApi AsterError AsterTick AsterPriceLevel AsterDateTime AsterTimeZone AsterTime AsterDate)
+add_custom_command(TARGET AsterMdApiTest POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        $<TARGET_FILE:CTP::thostmduserapi_se> $<TARGET_FILE_DIR:AsterMdApiTest>
+    VERBATIM)
 add_aster_test(AsterTimeRange AsterTime)
 add_aster_test(AsterTradingHours AsterTimeRange AsterTime)
 add_aster_test(AsterTradingDay AsterDate)

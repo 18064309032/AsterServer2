@@ -2,6 +2,15 @@
 
 namespace Aster
 {
+    enum class CtpState
+    {
+        Disconnected, ///< 未启动或已主动断开。
+        Connecting,   ///< 初次连接或等待自动重连。
+        Connected,    ///< 网络已连接，尚未登录或登录失败。
+        LoggingIn,    ///< 已提交登录请求。
+        LoggedIn      ///< 已登录，可以订阅。
+    };
+
     enum class TimeSpec
     {
         LocalTime,

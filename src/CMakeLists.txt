@@ -146,6 +146,12 @@ if(MSVC)
     target_compile_options(AsterProduct PRIVATE /W4 /utf-8 /permissive- /wd4828 /external:W0)
 endif()
 
+add_library(AsterMdApi OBJECT astermdapi.h astermdapi.cpp)
+target_link_libraries(AsterMdApi PUBLIC CTP::thostmduserapi_se)
+if(MSVC)
+    target_compile_options(AsterMdApi PRIVATE /W4 /utf-8 /permissive- /wd4828 /external:W0)
+endif()
+
 if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp")
     message(STATUS "AsterServer: add src/main.cpp and reconfigure to enable the executable.")
     return()
@@ -158,7 +164,7 @@ target_include_directories(AsterServer PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 
 target_link_libraries(AsterServer PRIVATE
     AsterMarginRate AsterCommissionRate AsterOrderRequest AsterOrderAction AsterInvestor AsterTradingBook AsterBarBuilder AsterBarBuilderGroup
-    AsterError AsterAccount AsterPositionDetail AsterPosition AsterTrade AsterOrder AsterBar AsterInterval AsterTick AsterPriceLevel AsterMarket AsterInstrument AsterProduct AsterExchange AsterDate AsterTime AsterTimeRange AsterTradingHours AsterTradingDay AsterTradingCalendar AsterTimeZone AsterDateTime AsterDependency::drogon CTP::thostmduserapi_se CTP::thosttraderapi_se)
+    AsterMdApi AsterError AsterAccount AsterPositionDetail AsterPosition AsterTrade AsterOrder AsterBar AsterInterval AsterTick AsterPriceLevel AsterMarket AsterInstrument AsterProduct AsterExchange AsterDate AsterTime AsterTimeRange AsterTradingHours AsterTradingDay AsterTradingCalendar AsterTimeZone AsterDateTime AsterDependency::drogon CTP::thostmduserapi_se CTP::thosttraderapi_se)
 
 add_custom_command(TARGET AsterServer POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
