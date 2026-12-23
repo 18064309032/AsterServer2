@@ -18,7 +18,7 @@ int main()
         std::cerr << "默认合约状态错误\n";
         return 1;
     }
-    std::string productCode = "MA";
+    std::string productCode("MA");
     instrument.setDelivery(2027, 5);
     instrument.setProductCode(productCode);
     if (instrument.isValid() || instrument.code() != "MA2705")

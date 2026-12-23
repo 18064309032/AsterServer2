@@ -43,7 +43,7 @@ public:
      *
      * @param spec 时间表示类别。
      */
-    AsterTimeZone(Initialization spec) noexcept;
+    explicit AsterTimeZone(Initialization spec) noexcept;
 
     /**
      * @brief 按 IANA 名称或 UTC±HH[:mm[:ss]] 构造。未知名称或数据库不可用时无效。

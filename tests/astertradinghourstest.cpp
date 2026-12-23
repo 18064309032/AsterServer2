@@ -16,7 +16,7 @@ int main()
     const AsterTimeRange afternoon(AsterTime(13, 30), AsterTime(15, 0));
     const AsterTimeRange overnight(AsterTime(21, 0), AsterTime(2, 30));
     const std::vector<AsterTimeRange> day{morning, lateMorning, afternoon};
-    const AsterTradingHours hours(day, {overnight});
+    const AsterTradingHours hours(day, std::vector<AsterTimeRange>{overnight});
     const AsterTradingHours dayOnly(day);
     if (!hours.isValid() || hours.isEmpty() || !hours.hasNightSession() || hours.day() != day ||
         hours.night() != std::vector<AsterTimeRange>{overnight} || !dayOnly.isValid() ||
@@ -50,8 +50,9 @@ int main()
         }
     }
     if (hours.contains(AsterTime()) || hours.isDaySession(AsterTime()) || hours.isNightSession(AsterTime()) ||
-        hours != AsterTradingHours(day, {overnight}) || hours == dayOnly ||
-        hours == AsterTradingHours({afternoon, lateMorning, morning}, {overnight}))
+        hours != AsterTradingHours(day, std::vector<AsterTimeRange>{overnight}) || hours == dayOnly ||
+        hours == AsterTradingHours(std::vector<AsterTimeRange>{afternoon, lateMorning, morning},
+                                   std::vector<AsterTimeRange>{overnight}))
     {
         std::cerr << "无效时刻或相等比较错误\n";
         return 1;
@@ -59,17 +60,17 @@ int main()
 
     const AsterTimeRange first(AsterTime(21, 0), AsterTime(0, 0));
     const AsterTimeRange second(AsterTime(0, 0), AsterTime(2, 30));
-    const AsterTradingHours split(day, {first, second});
-    const AsterTradingHours adjacent({morning, {AsterTime(10, 15), AsterTime(11, 0)}},
-                                     {{AsterTime(11, 0), AsterTime(11, 30)}});
+    const AsterTradingHours split(day, std::vector<AsterTimeRange>{first, second});
+    const AsterTradingHours adjacent(std::vector<AsterTimeRange>{morning, AsterTimeRange(AsterTime(10, 15), AsterTime(11, 0))},
+                                     std::vector<AsterTimeRange>{AsterTimeRange(AsterTime(11, 0), AsterTime(11, 30))});
     if (!split.isValid() || split.duration() != hours.duration() || !split.isNightSession(AsterTime(0, 0)) ||
         !adjacent.isValid() || adjacent.isDaySession(AsterTime(11, 0)) || !adjacent.isNightSession(AsterTime(11, 0)))
     {
         std::cerr << "相邻区间边界错误\n";
         return 1;
     }
-    const AsterTradingHours tiny({{AsterTime(9, 0), AsterTime(9, 0, 0, 1)}},
-                                 {{AsterTime(23, 59, 59, 999), AsterTime(0, 0)}});
+    const AsterTradingHours tiny(std::vector<AsterTimeRange>{AsterTimeRange(AsterTime(9, 0), AsterTime(9, 0, 0, 1))},
+                                 std::vector<AsterTimeRange>{AsterTimeRange(AsterTime(23, 59, 59, 999), AsterTime(0, 0))});
     if (tiny.duration() != std::chrono::milliseconds(2) || tiny.contains(AsterTime(0, 0)))
     {
         std::cerr << "毫秒精度错误\n";
@@ -80,16 +81,16 @@ int main()
     const AsterTimeRange partial(AsterTime(9, 0), AsterTime());
     const std::vector<AsterTradingHours> invalid{
         AsterTradingHours(),
-        AsterTradingHours({}, {overnight}),
-        AsterTradingHours({partial}),
-        AsterTradingHours(day, {partial}),
-        AsterTradingHours({empty}),
-        AsterTradingHours(day, {empty}),
-        AsterTradingHours({morning, afternoon, morning}),
-        AsterTradingHours({morning, {AsterTime(10, 14, 59, 999), AsterTime(11, 0)}}),
-        AsterTradingHours(day, {overnight, second}),
-        AsterTradingHours(day, {{AsterTime(21, 0), AsterTime(9, 0, 0, 1)}}),
-        AsterTradingHours(day, {morning})
+        AsterTradingHours(std::vector<AsterTimeRange>{}, std::vector<AsterTimeRange>{overnight}),
+        AsterTradingHours(std::vector<AsterTimeRange>{partial}),
+        AsterTradingHours(day, std::vector<AsterTimeRange>{partial}),
+        AsterTradingHours(std::vector<AsterTimeRange>{empty}),
+        AsterTradingHours(day, std::vector<AsterTimeRange>{empty}),
+        AsterTradingHours(std::vector<AsterTimeRange>{morning, afternoon, morning}),
+        AsterTradingHours(std::vector<AsterTimeRange>{morning, AsterTimeRange(AsterTime(10, 14, 59, 999), AsterTime(11, 0))}),
+        AsterTradingHours(day, std::vector<AsterTimeRange>{overnight, second}),
+        AsterTradingHours(day, std::vector<AsterTimeRange>{AsterTimeRange(AsterTime(21, 0), AsterTime(9, 0, 0, 1))}),
+        AsterTradingHours(day, std::vector<AsterTimeRange>{morning})
     };
     for (const AsterTradingHours& rejected : invalid)
     {

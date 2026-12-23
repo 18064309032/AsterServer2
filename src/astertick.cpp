@@ -6,6 +6,7 @@
 
 AsterTick::AsterTick()
     : m_instrumentCode()
+    , m_nativeInstrumentCode()
     , m_tradingDate()
     , m_dateTime()
     , m_receiveTime()
@@ -45,6 +46,16 @@ const std::string& AsterTick::instrumentCode() const noexcept
 void AsterTick::setInstrumentCode(const std::string& instrumentCode)
 {
     m_instrumentCode = instrumentCode;
+}
+
+const std::string& AsterTick::nativeInstrumentCode() const noexcept
+{
+    return m_nativeInstrumentCode;
+}
+
+void AsterTick::setNativeInstrumentCode(const std::string& nativeInstrumentCode)
+{
+    m_nativeInstrumentCode = nativeInstrumentCode;
 }
 
 AsterDate AsterTick::tradingDate() const noexcept
@@ -329,17 +340,15 @@ void AsterTick::setAsk5(const AsterPriceLevel& level) noexcept
 
 bool AsterTick::isValid() const noexcept
 {
-    if (m_instrumentCode.empty() || !m_tradingDate.isValid() || !m_dateTime.isValid() ||
-        (!m_receiveTime.isNull() && !m_receiveTime.isValid()))
+    if ((m_instrumentCode.empty() && m_nativeInstrumentCode.empty()) ||
+        !hasValidCodeCharacters(m_instrumentCode) || !hasValidCodeCharacters(m_nativeInstrumentCode))
     {
         return false;
     }
-    for (const unsigned char character : m_instrumentCode)
+    if (!m_tradingDate.isValid() || !m_dateTime.isValid() ||
+        (!m_receiveTime.isNull() && !m_receiveTime.isValid()))
     {
-        if (character <= 0x20 || character == 0x7f)
-        {
-            return false;
-        }
+        return false;
     }
     if ((!std::isnan(m_lastPrice) && !isPrice(m_lastPrice)) ||
         (!std::isnan(m_openPrice) && !isPrice(m_openPrice)) ||
@@ -374,7 +383,7 @@ bool AsterTick::isValid() const noexcept
 
 bool AsterTick::isEmpty() const noexcept
 {
-    return m_instrumentCode.empty() && !m_tradingDate.isValid() &&
+    return m_instrumentCode.empty() && m_nativeInstrumentCode.empty() && !m_tradingDate.isValid() &&
            m_dateTime.isNull() && m_receiveTime.isNull() &&
            std::isnan(m_lastPrice) &&
            std::isnan(m_openPrice) &&
@@ -481,6 +490,18 @@ double AsterTick::openInterestChange() const noexcept
 void AsterTick::clear()
 {
     *this = AsterTick();
+}
+
+bool AsterTick::hasValidCodeCharacters(const std::string& code) noexcept
+{
+    for (const unsigned char character : code)
+    {
+        if (character <= 0x20 || character == 0x7f)
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
 bool AsterTick::isPrice(double value) noexcept

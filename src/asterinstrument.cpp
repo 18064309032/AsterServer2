@@ -79,7 +79,7 @@ std::string AsterInstrument::code() const
 {
     if (!isValidCode(m_productCode) || !hasValidDelivery())
     {
-        return {};
+        return std::string();
     }
     return std::format("{}{:02}{:02}", m_productCode, m_deliveryYear % 100, m_deliveryMonth);
 }

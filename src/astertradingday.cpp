@@ -18,8 +18,8 @@ AsterTradingDay::AsterTradingDay(const AsterDate& date, const AsterDate& nightDa
 {
     if (!date.isValid() || (nightDate.isValid() && nightDate >= date))
     {
-        m_date = {};
-        m_nightDate = {};
+        m_date = AsterDate();
+        m_nightDate = AsterDate();
     }
 }
 

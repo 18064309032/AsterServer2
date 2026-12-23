@@ -1,6 +1,7 @@
 #include <functional>
 #include <iostream>
 #include <thread>
+#include <vector>
 
 #include "astermarket.h"
 
@@ -30,14 +31,14 @@ static void publishTicks(AsterMarket& market, AsterTick tick, int offset)
 int main()
 {
     AsterMarket market;
-    const AsterExchange exchange("CZCE", "郑州商品交易所", AsterTimeZone::UTC);
-    const AsterExchange other("SHFE", "上海期货交易所", AsterTimeZone::UTC);
+    const AsterExchange exchange("CZCE", "郑州商品交易所", AsterTimeZone(AsterTimeZone::UTC));
+    const AsterExchange other("SHFE", "上海期货交易所", AsterTimeZone(AsterTimeZone::UTC));
     AsterProduct product;
     product.setExchangeCode("CZCE");
     product.setCode("MA");
     product.setName("甲醇");
     product.setType(Aster::ProductType::Futures);
-    product.setTradingHours(AsterTradingHours({{AsterTime(9, 0), AsterTime(11, 30)}}));
+    product.setTradingHours(AsterTradingHours(std::vector<AsterTimeRange>{AsterTimeRange(AsterTime(9, 0), AsterTime(11, 30))}));
     product.setCurrency("CNY");
     AsterInstrument instrument;
     instrument.setProductCode("MA");
@@ -52,7 +53,7 @@ int main()
     instrument.setExpireDate(AsterDate(2027, 5, 15));
     instrument.setLifePhase(Aster::InstrumentLifePhase::Started);
     const AsterDate date(2027, 1, 4);
-    const AsterTradingCalendar calendar(date, date, {AsterTradingDay(date)});
+    const AsterTradingCalendar calendar(date, date, std::vector<AsterTradingDay>{AsterTradingDay(date)});
     if (!market.isEmpty() || market.addExchange(AsterExchange()) || market.addProduct(product) ||
         market.addInstrument(instrument) || market.updateExchange(exchange) || market.updateProduct(product) ||
         market.updateInstrument(instrument) || market.setTradingCalendar("CZCE", calendar) ||
@@ -62,7 +63,7 @@ int main()
         std::cerr << "空市场或缺失关联检查失败\n";
         return 1;
     }
-    const AsterExchange renamed("CZCE", "郑商所", AsterTimeZone::UTC);
+    const AsterExchange renamed("CZCE", "郑商所", AsterTimeZone(AsterTimeZone::UTC));
     if (!market.addExchange(exchange) || market.addExchange(exchange) || !market.addExchange(other) ||
         !market.updateExchange(renamed) || !market.containsExchange("CZCE") || market.exchangeCount() != 2 ||
         market.exchanges().size() != 2 || market.exchange("CZCE")->name() != renamed.name() ||
@@ -73,7 +74,7 @@ int main()
         std::cerr << "交易所资料或日历管理失败\n";
         return 1;
     }
-    const AsterTradingCalendar replacement(date, date.addDays(1), {AsterTradingDay(date)});
+    const AsterTradingCalendar replacement(date, date.addDays(1), std::vector<AsterTradingDay>{AsterTradingDay(date)});
     if (!market.setTradingCalendar("CZCE", replacement) || *market.tradingCalendar("CZCE") != replacement ||
         !market.addProduct(product) || market.addProduct(product) || market.addProduct(AsterProduct()) ||
         market.removeExchange("CZCE") || !market.containsProduct("MA") || market.productCount() != 1 ||
@@ -126,7 +127,7 @@ int main()
     AsterTick tick;
     tick.setInstrumentCode("MA705");
     tick.setTradingDate(date);
-    const AsterDateTime time(date, AsterTime(9, 0), AsterTimeZone::UTC);
+    const AsterDateTime time(date, AsterTime(9, 0), AsterTimeZone(AsterTimeZone::UTC));
     tick.setDateTime(time);
     tick.setLastPrice(2500.0);
     if (market.updateTick(tick) || !market.tick("MA2705").isEmpty() || market.containsTick("MA705") || market.tickCount())
@@ -134,7 +135,14 @@ int main()
         std::cerr << "未注册的标准编码不应产生行情\n";
         return 1;
     }
-    tick.setInstrumentCode("MA2705");
+    tick.setInstrumentCode(std::string());
+    tick.setNativeInstrumentCode("MA705");
+    if (!tick.isValid() || market.updateTick(tick) || market.tickCount() != 0)
+    {
+        std::cerr << "仅含原生编码的行情不应直接写入市场\n";
+        return 1;
+    }
+    tick.setInstrumentCode(stored->code());
     if (!market.updateTick(tick) || !market.containsTick("MA2705") || market.tickCount() != 1)
     {
         std::cerr << "首次写入行情失败\n";
@@ -142,7 +150,8 @@ int main()
     }
     const AsterTick first = market.tick("MA2705");
     tick.setLastPrice(2501.0);
-    if (!first.isValid() || first.lastPrice() != 2500.0 || !market.updateTick(tick) ||
+    if (!first.isValid() || first.instrumentCode() != "MA2705" || first.nativeInstrumentCode() != "MA705" ||
+        first.lastPrice() != 2500.0 || !market.updateTick(tick) ||
         market.tick("MA2705").lastPrice() != 2501.0)
     {
         std::cerr << "同一时间戳行情更新失败\n";
@@ -164,6 +173,7 @@ int main()
     }
     tick.setVolume(0);
     tick.setInstrumentCode("MA2709");
+    tick.setNativeInstrumentCode("MA709");
     if (!market.updateTick(tick) || market.tickCount() != 2)
     {
         std::cerr << "不同合约的行情应独立保存\n";
@@ -249,31 +259,35 @@ int main()
     }
     const std::vector<std::string> requested{"MA2709", "missing", "MA2705", "MA2709"};
     const std::vector<const AsterInstrument*> contracts{market.instrument("MA2709"), stored};
-    if (market.exchanges({"SHFE", "CZCE", "SHFE"}) !=
+    if (market.exchanges(std::vector<std::string>{"SHFE", "CZCE", "SHFE"}) !=
             std::vector<const AsterExchange*>{market.exchange("SHFE"), market.exchange("CZCE")} ||
         market.products({"MA", "missing", "MA"}) != market.products(exchange) ||
         market.products({"MA"}).size() != 1 || !market.products({}).empty() ||
         market.instruments(requested) != contracts || market.instruments({"MA2709", "MA2705"}) != contracts ||
-        market.instruments(product).size() != 2 || market.instrumentsByNativeCodes({"MA709", "MA705"}) != contracts ||
+        market.instruments(product).size() != 2 ||
+        market.instrumentsByNativeCodes(std::vector<std::string>{"MA709", "MA705"}) != contracts ||
         market.tradingCalendar(exchange) != market.tradingCalendar("CZCE") || market.tradingCalendarCount() != 1 ||
-        market.tradingCalendars({"SHFE", "CZCE", "CZCE"}) != market.tradingCalendars())
+        market.tradingCalendars(std::vector<std::string>{"SHFE", "CZCE", "CZCE"}) != market.tradingCalendars())
     {
         std::cerr << "基础资料批量查询与分组查询混淆\n";
         return 1;
     }
     const std::vector<AsterTick> selectedTicks = market.ticks(requested);
     const std::vector<AsterBar> byCode = market.bars(requested, five);
-    const std::vector<AsterBar> byPeriod = market.bars("MA2705", {hour, five, hour, AsterInterval()});
+    const std::vector<AsterBar> byPeriod = market.bars("MA2705", std::vector<AsterInterval>{hour, five, hour, AsterInterval()});
     if (selectedTicks.size() != 2 || selectedTicks[0].instrumentCode() != "MA2709" ||
+        selectedTicks[0].nativeInstrumentCode() != "MA709" || selectedTicks[1].nativeInstrumentCode() != "MA705" ||
         selectedTicks[1].instrumentCode() != "MA2705" || market.ticks().size() != 2 ||
-        !market.tick(instrument).isValid() || !market.ticks({}).empty() || !market.instruments({}).empty() ||
+        !market.tick(instrument).isValid() ||
+        !market.ticks(std::vector<std::string>{}).empty() ||
+        !market.instruments({}).empty() ||
         byCode.size() != 2 || byCode.front().instrumentCode() != "MA2709" ||
         byCode.back().instrumentCode() != "MA2705" || market.bars({"MA2709", "MA2705"}, five).size() != 2 ||
         byPeriod.size() != 2 || byPeriod[0].interval() != hour || byPeriod[1].interval() != five ||
-        market.bars(instrument, {five}).size() != 1 || !market.bar(instrument, hour).isValid() ||
+        market.bars(instrument, std::vector<AsterInterval>{five}).size() != 1 || !market.bar(instrument, hour).isValid() ||
         market.bars(instrument).size() != 2 || market.bars(five).size() != 2 ||
         market.bars().size() != 3 || market.barCount() != 3 || market.barCount("MA2705") != 2 ||
-        !market.bars("MA2705", {}).empty() || !market.bars({}, five).empty())
+        !market.bars("MA2705", std::vector<AsterInterval>{}).empty() || !market.bars({}, five).empty())
     {
         std::cerr << "行情批量查询或周期统计错误\n";
         return 1;

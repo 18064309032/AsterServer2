@@ -7,22 +7,25 @@
 AsterDateTime::AsterDateTime() noexcept
     : m_zone(AsterTimeZone::LocalTime)
     , m_msecs(m_invalid)
+    , m_pendingDate()
     , m_pendingTime()
 {
 }
 
 AsterDateTime::AsterDateTime(const AsterDate& date, const AsterTime& time, TransitionResolution resolve)
-    : AsterDateTime(date, time, AsterTimeZone::LocalTime, resolve)
+    : AsterDateTime(date, time, AsterTimeZone(AsterTimeZone::LocalTime), resolve)
 {
 }
 
 AsterDateTime::AsterDateTime(const AsterDate& date, const AsterTime& time, const AsterTimeZone& zone, TransitionResolution resolve)
     : m_zone(zone)
     , m_msecs(m_invalid)
+    , m_pendingDate()
     , m_pendingTime()
 {
-    if (!date.isValid())
+    if (!date.isValid() || !time.isValid())
     {
+        m_pendingDate = date;
         m_pendingTime = time;
         return;
     }
@@ -30,8 +33,7 @@ AsterDateTime::AsterDateTime(const AsterDate& date, const AsterTime& time, const
     {
         return;
     }
-    const std::int64_t wall = AsterDate(1970, 1, 1).daysTo(date) * m_day +
-        (time.isValid() ? time.msecsSinceStartOfDay() : 0);
+    const std::int64_t wall = AsterDate(1970, 1, 1).daysTo(date) * m_day + time.msecsSinceStartOfDay();
     try
     {
         const std::chrono::local_time<std::chrono::milliseconds> local{std::chrono::milliseconds{wall}};
@@ -76,7 +78,7 @@ AsterDateTime::AsterDateTime(const AsterDate& date, const AsterTime& time, const
 
 bool AsterDateTime::isNull() const noexcept
 {
-    return m_msecs == m_invalid && m_pendingTime.isNull();
+    return m_msecs == m_invalid && m_pendingDate.isNull() && m_pendingTime.isNull();
 }
 
 bool AsterDateTime::isValid() const noexcept
@@ -89,7 +91,7 @@ AsterDate AsterDateTime::date() const
     const std::int64_t wall = wallMSecs();
     if (wall == m_invalid)
     {
-        return {};
+        return m_pendingDate;
     }
     return AsterDate(1970, 1, 1).addDays(wall / m_day - (wall % m_day < 0 ? 1 : 0));
 }
@@ -128,7 +130,7 @@ AsterDateTime AsterDateTime::addDays(std::int64_t days) const
     const AsterDate target = date().addDays(days);
     if (!target.isValid())
     {
-        return {};
+        return AsterDateTime();
     }
     return AsterDateTime(target, time(), m_zone, days > 0 ? TransitionResolution::RelativeToBefore : TransitionResolution::RelativeToAfter);
 }
@@ -142,7 +144,7 @@ AsterDateTime AsterDateTime::addMonths(int months) const
     const AsterDate target = date().addMonths(months);
     if (!target.isValid())
     {
-        return {};
+        return AsterDateTime();
     }
     return AsterDateTime(target, time(), m_zone, months > 0 ? TransitionResolution::RelativeToBefore : TransitionResolution::RelativeToAfter);
 }
@@ -156,7 +158,7 @@ AsterDateTime AsterDateTime::addYears(int years) const
     const AsterDate target = date().addYears(years);
     if (!target.isValid())
     {
-        return {};
+        return AsterDateTime();
     }
     return AsterDateTime(target, time(), m_zone, years > 0 ? TransitionResolution::RelativeToBefore : TransitionResolution::RelativeToAfter);
 }
@@ -165,7 +167,7 @@ AsterDateTime AsterDateTime::addSecs(std::int64_t secs) const
 {
     if (secs < -m_span / 1000 || secs > m_span / 1000)
     {
-        return {};
+        return AsterDateTime();
     }
     return addMSecs(secs * 1000);
 }
@@ -174,7 +176,7 @@ AsterDateTime AsterDateTime::addMSecs(std::int64_t msecs) const
 {
     if (!isValid() || msecs < -m_span || msecs > m_span)
     {
-        return {};
+        return AsterDateTime();
     }
     return fromMSecsSinceEpoch(m_msecs + msecs, m_zone);
 }
@@ -216,7 +218,8 @@ void AsterDateTime::setSecsSinceEpoch(std::int64_t secs)
 
 void AsterDateTime::setMSecsSinceEpoch(std::int64_t msecs)
 {
-    m_pendingTime = {};
+    m_pendingDate = AsterDate();
+    m_pendingTime = AsterTime();
     m_msecs = m_zone.isValid() && msecs >= m_min && msecs <= m_max ? msecs : m_invalid;
     if (wallMSecs() == m_invalid)
     {
@@ -226,12 +229,12 @@ void AsterDateTime::setMSecsSinceEpoch(std::int64_t msecs)
 
 AsterDateTime AsterDateTime::toUTC() const
 {
-    return fromMSecsSinceEpoch(m_msecs, AsterTimeZone::UTC);
+    return fromMSecsSinceEpoch(m_msecs, AsterTimeZone(AsterTimeZone::UTC));
 }
 
 AsterDateTime AsterDateTime::toLocalTime() const
 {
-    return fromMSecsSinceEpoch(m_msecs, AsterTimeZone::LocalTime);
+    return fromMSecsSinceEpoch(m_msecs, AsterTimeZone(AsterTimeZone::LocalTime));
 }
 
 AsterDateTime AsterDateTime::toOffsetFromUtc(int offsetSeconds) const
@@ -298,7 +301,7 @@ std::string AsterDateTime::toString(std::string_view format) const
     const AsterTime clock = time();
     if (!calendar.isValid() || !clock.isValid())
     {
-        return {};
+        return std::string();
     }
     bool twelveHour = false;
     std::string_view remaining = format;
@@ -307,7 +310,7 @@ std::string AsterDateTime::toString(std::string_view format) const
         const std::string_view field = takeToken(remaining);
         if (field.empty())
         {
-            return {};
+            return std::string();
         }
         twelveHour = twelveHour || field == "AP" || field == "ap";
     }
@@ -317,12 +320,12 @@ std::string AsterDateTime::toString(std::string_view format) const
         const std::string_view token = takeToken(format);
         if (token.empty())
         {
-            return {};
+            return std::string();
         }
         const char field = token.front();
         if (field == '\'')
         {
-            result.append(token.size() == 2 ? "'" : token.substr(1, token.size() - 2));
+            result.append(token.size() == 2 ? std::string_view("'") : token.substr(1, token.size() - 2));
         }
         else if (field == 'y' || field == 'M' || field == 'd')
         {
@@ -385,6 +388,7 @@ void AsterDateTime::swap(AsterDateTime& other) noexcept
 {
     m_zone.swap(other.m_zone);
     std::swap(m_msecs, other.m_msecs);
+    std::swap(m_pendingDate, other.m_pendingDate);
     std::swap(m_pendingTime, other.m_pendingTime);
 }
 
@@ -400,7 +404,7 @@ std::strong_ordering AsterDateTime::operator<=>(const AsterDateTime& other) cons
 
 AsterDateTime AsterDateTime::currentDateTime()
 {
-    return fromMSecsSinceEpoch(currentMSecsSinceEpoch(), AsterTimeZone::LocalTime);
+    return fromMSecsSinceEpoch(currentMSecsSinceEpoch(), AsterTimeZone(AsterTimeZone::LocalTime));
 }
 
 AsterDateTime AsterDateTime::currentDateTime(const AsterTimeZone& zone)
@@ -410,7 +414,7 @@ AsterDateTime AsterDateTime::currentDateTime(const AsterTimeZone& zone)
 
 AsterDateTime AsterDateTime::currentDateTimeUtc()
 {
-    return fromMSecsSinceEpoch(currentMSecsSinceEpoch(), AsterTimeZone::UTC);
+    return fromMSecsSinceEpoch(currentMSecsSinceEpoch(), AsterTimeZone(AsterTimeZone::UTC));
 }
 
 std::int64_t AsterDateTime::currentSecsSinceEpoch() noexcept
@@ -447,9 +451,9 @@ AsterDateTime AsterDateTime::fromString(std::string_view text)
     }
     if (text.size() < 19 || (text[10] != 'T' && text[10] != ' '))
     {
-        return {};
+        return AsterDateTime();
     }
-    std::string format = text[10] == 'T' ? "yyyy-MM-ddTHH:mm:ss" : "yyyy-MM-dd HH:mm:ss";
+    std::string format(text[10] == 'T' ? "yyyy-MM-ddTHH:mm:ss" : "yyyy-MM-dd HH:mm:ss");
     if (text.size() > 19 && text[19] == '.')
     {
         format += ".z";
@@ -478,7 +482,7 @@ AsterDateTime AsterDateTime::fromString(std::string_view text, std::string_view 
         const std::string_view token = takeToken(format);
         if (token.empty())
         {
-            return {};
+            return AsterDateTime();
         }
         const char field = token.front();
         if (token == "AP" || token == "ap")
@@ -486,7 +490,7 @@ AsterDateTime AsterDateTime::fromString(std::string_view text, std::string_view 
             const std::string_view marker = text.substr(0, 2);
             if (period >= 0 || (marker != "AM" && marker != "PM" && marker != "am" && marker != "pm"))
             {
-                return {};
+                return AsterDateTime();
             }
             period = marker == "AM" || marker == "am" ? 0 : 1;
             text.remove_prefix(2);
@@ -496,11 +500,11 @@ AsterDateTime AsterDateTime::fromString(std::string_view text, std::string_view 
         {
             if (!format.empty() || text.empty())
             {
-                return {};
+                return AsterDateTime();
             }
             if (text == "Z" || text == "UTC")
             {
-                zone = AsterTimeZone::UTC;
+                zone = AsterTimeZone(AsterTimeZone::UTC);
             }
             else if (text.front() == '+' || text.front() == '-')
             {
@@ -510,7 +514,7 @@ AsterDateTime AsterDateTime::fromString(std::string_view text, std::string_view 
             {
                 zone = AsterTimeZone(text);
             }
-            text = {};
+            text = std::string_view();
             continue;
         }
         int* component = nullptr;
@@ -544,11 +548,11 @@ AsterDateTime AsterDateTime::fromString(std::string_view text, std::string_view 
             std::string_view literal = token;
             if (field == '\'')
             {
-                literal = token.size() == 2 ? "'" : token.substr(1, token.size() - 2);
+                literal = token.size() == 2 ? std::string_view("'") : token.substr(1, token.size() - 2);
             }
             if (!text.starts_with(literal))
             {
-                return {};
+                return AsterDateTime();
             }
             text.remove_prefix(literal.size());
             continue;
@@ -556,7 +560,7 @@ AsterDateTime AsterDateTime::fromString(std::string_view text, std::string_view 
         }
         if (*component != -1)
         {
-            return {};
+            return AsterDateTime();
         }
         const std::size_t width = field == 'z' ? 3 : token.size() == 1 ? 2 : token.size();
         std::size_t count = 0;
@@ -569,7 +573,7 @@ AsterDateTime AsterDateTime::fromString(std::string_view text, std::string_view 
         }
         if (count == 0 || (token.size() > 1 && count != token.size()))
         {
-            return {};
+            return AsterDateTime();
         }
         if (field == 'z')
         {
@@ -585,20 +589,20 @@ AsterDateTime AsterDateTime::fromString(std::string_view text, std::string_view 
     {
         if (hour < 1 || hour > 12)
         {
-            return {};
+            return AsterDateTime();
         }
         hour = hour % 12 + period * 12;
     }
     else if (period >= 0 && (hour < 0 || hour / 12 != period))
     {
-        return {};
+        return AsterDateTime();
     }
     const AsterDate calendar(year, month, day);
     const AsterTime clock(hour < 0 ? 0 : hour, minute < 0 ? 0 : minute,
                           second < 0 ? 0 : second, millisecond < 0 ? 0 : millisecond);
     if (!text.empty() || !calendar.isValid() || !clock.isValid() || !zone.isValid())
     {
-        return {};
+        return AsterDateTime();
     }
     return AsterDateTime(calendar, clock, zone);
 }
@@ -624,7 +628,7 @@ std::optional<std::chrono::sys_info> AsterDateTime::systemInfo() const
     {
         std::chrono::sys_info fixed{};
         const std::chrono::time_zone* backend = resolveZone(m_zone, fixed);
-        return backend ? backend->get_info(toStdSysMilliseconds()) : fixed;
+        return std::optional<std::chrono::sys_info>(backend ? backend->get_info(toStdSysMilliseconds()) : fixed);
     }
     catch (const std::runtime_error&)
     {
@@ -718,7 +722,7 @@ std::string_view AsterDateTime::takeToken(std::string_view& format) noexcept
         const std::size_t end = format.find('\'', 1);
         if (end == std::string_view::npos)
         {
-            return {};
+            return std::string_view();
         }
         length = end + 1;
     }
@@ -735,7 +739,7 @@ std::string_view AsterDateTime::takeToken(std::string_view& format) noexcept
         const std::size_t limit = field == 'y' || field == 't' ? 4 : field == 'z' ? 3 : 2;
         if (length > limit || (field == 'y' && length != 2 && length != 4))
         {
-            return {};
+            return std::string_view();
         }
     }
     const std::string_view token = format.substr(0, length);

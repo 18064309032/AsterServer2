@@ -54,7 +54,7 @@ AsterDateTime AsterExchange::currentDateTime() const
 {
     if (!isValid())
     {
-        return {};
+        return AsterDateTime();
     }
     return AsterDateTime::currentDateTime(m_timeZone);
 }

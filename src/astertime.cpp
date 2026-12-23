@@ -63,7 +63,7 @@ AsterTime AsterTime::addMSecs(int ms) const noexcept
 {
     if (!isValid())
     {
-        return {};
+        return AsterTime();
     }
     return fromMSecsSinceStartOfDay((m_msecs + ms % m_msecsPerDay + m_msecsPerDay) % m_msecsPerDay);
 }
@@ -92,7 +92,7 @@ std::string AsterTime::toString(std::string_view format) const
 {
     if (!isValid())
     {
-        return {};
+        return std::string();
     }
     const bool twelveHour = hasDayPeriod(format);
     std::string result;
@@ -101,12 +101,12 @@ std::string AsterTime::toString(std::string_view format) const
         const std::string_view token = takeToken(format);
         if (token.empty())
         {
-            return {};
+            return std::string();
         }
         const char field = token.front();
         if (field == '\'')
         {
-            result.append(token.size() == 2 ? "'" : token.substr(1, token.size() - 2));
+            result.append(token.size() == 2 ? std::string_view("'") : token.substr(1, token.size() - 2));
             continue;
         }
         if (field == 'A' || field == 'a')
@@ -187,6 +187,12 @@ AsterTime AsterTime::fromString(std::string_view text)
     return fromString(text, text.size() > 8 ? "HH:mm:ss.z" : "HH:mm:ss");
 }
 
+AsterTime AsterTime::fromString(std::string_view text, int ms)
+{
+    const AsterTime time = fromString(text, "HH:mm:ss");
+    return AsterTime(time.hour(), time.minute(), time.second(), ms);
+}
+
 AsterTime AsterTime::fromString(std::string_view text, std::string_view format)
 {
     int h = -1;
@@ -200,7 +206,7 @@ AsterTime AsterTime::fromString(std::string_view text, std::string_view format)
         const std::string_view token = takeToken(format);
         if (token.empty())
         {
-            return {};
+            return AsterTime();
         }
         const char field = token.front();
         if (field == 'A' || field == 'a')
@@ -208,7 +214,7 @@ AsterTime AsterTime::fromString(std::string_view text, std::string_view format)
             const std::string_view marker = text.substr(0, 2);
             if (period != -1 || (marker != "AM" && marker != "PM" && marker != "am" && marker != "pm"))
             {
-                return {};
+                return AsterTime();
             }
             period = marker == "PM" || marker == "pm" ? 1 : 0;
             text.remove_prefix(2);
@@ -219,11 +225,11 @@ AsterTime AsterTime::fromString(std::string_view text, std::string_view format)
             std::string_view literal = token;
             if (field == '\'')
             {
-                literal = token.size() == 2 ? "'" : token.substr(1, token.size() - 2);
+                literal = token.size() == 2 ? std::string_view("'") : token.substr(1, token.size() - 2);
             }
             if (!text.starts_with(literal))
             {
-                return {};
+                return AsterTime();
             }
             text.remove_prefix(literal.size());
             continue;
@@ -239,7 +245,7 @@ AsterTime AsterTime::fromString(std::string_view text, std::string_view format)
         }
         if (count == 0 || (token.size() == static_cast<std::size_t>(width) && count != width))
         {
-            return {};
+            return AsterTime();
         }
         if (field == 'z')
         {
@@ -248,14 +254,14 @@ AsterTime AsterTime::fromString(std::string_view text, std::string_view format)
         int& component = field == 'z' ? ms : field == 's' ? s : field == 'm' ? m : h;
         if (component != -1 && component != value)
         {
-            return {};
+            return AsterTime();
         }
         component = value;
         useClockHour = useClockHour || field == 'h';
     }
     if (!text.empty() || (h < 0 && m < 0 && s < 0 && ms < 0))
     {
-        return {};
+        return AsterTime();
     }
     if (period >= 0)
     {
@@ -263,13 +269,13 @@ AsterTime AsterTime::fromString(std::string_view text, std::string_view format)
         {
             if (h < 1 || h > 12)
             {
-                return {};
+                return AsterTime();
             }
             h = h % 12 + period * 12;
         }
         else if (h < 0 || h / 12 != period)
         {
-            return {};
+            return AsterTime();
         }
     }
     return AsterTime(h < 0 ? 0 : h, m < 0 ? 0 : m, s < 0 ? 0 : s, ms < 0 ? 0 : ms);
@@ -306,7 +312,7 @@ std::string_view AsterTime::takeToken(std::string_view& format) noexcept
         const std::size_t end = format.find('\'', 1);
         if (end == std::string_view::npos)
         {
-            return {};
+            return std::string_view();
         }
         length = end + 1;
     }

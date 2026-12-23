@@ -118,7 +118,7 @@ std::string AsterInterval::toString() const
     case Aster::IntervalUnit::Year:
         return std::to_string(m_value) + 'Y';
     default:
-        return {};
+        return std::string();
     }
 }
 
@@ -171,14 +171,14 @@ AsterInterval AsterInterval::fromString(std::string_view text) noexcept
 {
     if (text.size() < 2)
     {
-        return {};
+        return AsterInterval();
     }
     const char* end = text.data() + text.size() - 1;
     int value = 0;
     const std::from_chars_result result = std::from_chars(text.data(), end, value);
     if (result.ec != std::errc{} || result.ptr != end)
     {
-        return {};
+        return AsterInterval();
     }
     switch (text.back())
     {
@@ -199,7 +199,7 @@ AsterInterval AsterInterval::fromString(std::string_view text) noexcept
     case 'Y':
         return years(value);
     default:
-        return {};
+        return AsterInterval();
     }
 }
 

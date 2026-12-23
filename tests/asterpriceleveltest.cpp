@@ -19,7 +19,7 @@ int main()
         return 1;
     }
 
-    level = {2500.5, 100};
+    level = AsterPriceLevel(2500.5, 100);
     const AsterPriceLevel copy = level;
     if (!level.isValid() || level.isEmpty() || level.price() != 2500.5 || level.volume() != 100 ||
         level != AsterPriceLevel(2500.5, 100) || level == AsterPriceLevel(2501.0, 100) ||
@@ -39,8 +39,9 @@ int main()
     const double missing = std::numeric_limits<double>::quiet_NaN();
     const double infinity = std::numeric_limits<double>::infinity();
     const AsterPriceLevel invalid[] = {
-        {0.0, 1}, {-1.0, 1}, {infinity, 1}, {-infinity, 1}, {missing, 1},
-        {2500.0, 0}, {2500.0, -1}, {0.0, 0}
+        AsterPriceLevel(0.0, 1), AsterPriceLevel(-1.0, 1), AsterPriceLevel(infinity, 1),
+        AsterPriceLevel(-infinity, 1), AsterPriceLevel(missing, 1),
+        AsterPriceLevel(2500.0, 0), AsterPriceLevel(2500.0, -1), AsterPriceLevel(0.0, 0)
     };
     for (const AsterPriceLevel& item : invalid)
     {

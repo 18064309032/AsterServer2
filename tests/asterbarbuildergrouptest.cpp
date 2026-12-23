@@ -1,6 +1,7 @@
 #include <cmath>
 #include <iostream>
 #include <limits>
+#include <vector>
 
 #include "asterbarbuildergroup.h"
 
@@ -34,11 +35,11 @@ int main()
     const AsterInterval five = AsterInterval::minutes(5);
     const AsterInterval fifteen = AsterInterval::minutes(15);
     const AsterInterval hour = AsterInterval::hours(1);
-    AsterBarBuilderGroup multi("MA2705", {fifteen, minute, five});
+    AsterBarBuilderGroup multi("MA2705", std::vector<AsterInterval>{fifteen, minute, five});
     if (!multi.isValid() || multi.intervalCount() != 3 ||
         multi.intervals() != std::vector<AsterInterval>{minute, five, fifteen} ||
-        multi.addIntervals({hour, five}) || multi.containsInterval(hour) ||
-        multi.setIntervals({five, five}) || multi.intervalCount() != 3 ||
+        multi.addIntervals(std::vector<AsterInterval>{hour, five}) || multi.containsInterval(hour) ||
+        multi.setIntervals(std::vector<AsterInterval>{five, five}) || multi.intervalCount() != 3 ||
         multi.currentBar(hour).isValid() || multi.lastBar(hour).isValid() || multi.hasPreviousTick())
     {
         std::cerr << "批量配置、排序或空查询错误\n";
@@ -82,7 +83,7 @@ int main()
     const std::vector<AsterInterval> requested{five, hour, fifteen, five, minute, AsterInterval()};
     const std::vector<AsterBar> forming = multi.currentBars(requested);
     const std::vector<AsterBar> finished = multi.completedBars(requested);
-    const std::vector<AsterBar> latest = multi.lastBars({five, hour, fifteen, five, minute});
+    const std::vector<AsterBar> latest = multi.lastBars(std::vector<AsterInterval>{five, hour, fifteen, five, minute});
     if (forming.size() != 3 || forming[0].interval() != five || forming[1].interval() != fifteen ||
         forming[2].interval() != minute || forming[0].isCompleted() || forming[0].volume() != 20 ||
         finished.size() != 2 || finished[0].interval() != five || finished[1].interval() != minute ||
@@ -92,7 +93,9 @@ int main()
         std::cerr << "批量查询顺序、去重或缺失周期过滤错误\n";
         return 1;
     }
-    if (!multi.currentBars({}).empty() || !multi.completedBars({}).empty() || !multi.lastBars({}).empty() ||
+    if (!multi.currentBars(std::vector<AsterInterval>{}).empty() ||
+        !multi.completedBars(std::vector<AsterInterval>{}).empty() ||
+        !multi.lastBars(std::vector<AsterInterval>{}).empty() ||
         multi.currentBars().size() != 3 || multi.completedBars().size() != 2 || multi.lastBars().size() != 2)
     {
         std::cerr << "空周期集合与无参数查询语义混淆\n";
@@ -111,7 +114,7 @@ int main()
         std::cerr << "单周期结束或拒绝输入后状态错误\n";
         return 1;
     }
-    const std::vector<AsterBar> remaining = multi.currentBars({minute, five, minute});
+    const std::vector<AsterBar> remaining = multi.currentBars(std::vector<AsterInterval>{minute, five, minute});
     if (remaining.size() != 1 || remaining.front().interval() != five || !multi.completedBars(requested).empty() ||
         multi.lastBars(requested).size() != 2 || finished.size() != 2 ||
         finished[1].startTime() == multi.lastBar(minute).startTime())
@@ -128,7 +131,7 @@ int main()
         return 1;
     }
     if (!multi.addInterval(hour) || multi.hasCurrentBar(hour) || !multi.removeInterval(fifteen) ||
-        multi.removeInterval(fifteen) || !multi.setIntervals({hour, five, minute}) ||
+        multi.removeInterval(fifteen) || !multi.setIntervals(std::vector<AsterInterval>{hour, five, minute}) ||
         multi.currentBar(five).volume() != 25 || multi.currentBarCount() != 1)
     {
         std::cerr << "动态配置破坏了保留周期\n";
@@ -146,7 +149,9 @@ int main()
         return 1;
     }
     const AsterInterval second = AsterInterval::seconds(1);
-    if (!multi.setIntervals({second, hour, five}) || multi.hasLastBar(second) || multi.hasLastBar(minute) ||
+    if (!multi.setIntervals(std::vector<AsterInterval>{second, hour, five}) ||
+        multi.hasLastBar(second) ||
+        multi.hasLastBar(minute) ||
         multi.lastBar(five).volume() != 30 || multi.lastBar(hour).volume() != 5 ||
         multi.lastBarCount() != 2 || multi.hasCurrentBars())
     {
@@ -158,7 +163,7 @@ int main()
         !multi.addInterval(minute) || multi.hasCurrentBar(minute) || multi.hasLastBar(minute) ||
         !multi.hasCompletedBar(five) || multi.completedBar(five).interval() != five ||
         multi.currentBars().size() != 2 || multi.currentBars().back().interval() != hour ||
-        multi.setIntervals({minute, minute}) || multi.completedBarCount() != 1 ||
+        multi.setIntervals(std::vector<AsterInterval>{minute, minute}) || multi.completedBarCount() != 1 ||
         !multi.removeInterval(five) || multi.hasCompletedBars() || multi.hasLastBars() ||
         !multi.hasPreviousTick() || !multi.hasCurrentBar(second))
     {
@@ -167,13 +172,13 @@ int main()
     }
     multi.clearIntervals();
     if (multi.isValid() || !multi.isEmpty() || multi.instrumentCode() != instrument.code() ||
-        !multi.addIntervals({hour, AsterInterval::minutes(60)}) || multi.intervalCount() != 2 ||
-        multi.intervals().front() != hour || !multi.setIntervals({}) || multi.intervalCount() != 0)
+        !multi.addIntervals(std::vector<AsterInterval>{hour, AsterInterval::minutes(60)}) || multi.intervalCount() != 2 ||
+        multi.intervals().front() != hour || !multi.setIntervals(std::vector<AsterInterval>{}) || multi.intervalCount() != 0)
     {
         std::cerr << "清空周期或等长周期的单位区分错误\n";
         return 1;
     }
-    AsterBarBuilderGroup group(instrument, {minute, five});
+    AsterBarBuilderGroup group(instrument, std::vector<AsterInterval>{minute, five});
     const AsterBarBuilder* single = group.builder(minute);
     if (!single || group.builder(hour) || group.builders().size() != 2 || single->interval() != minute ||
         !group.setPreviousTick(tick) || group.setPreviousTick(tick) || group.setInstrumentCode("MA2709"))
@@ -214,16 +219,16 @@ int main()
     const AsterTimeRange secondSession(AsterTime(10, 30), AsterTime(11, 30));
     const AsterTimeRange afternoon(AsterTime(13, 30), AsterTime(15, 0));
     const AsterTimeRange night(AsterTime(21, 0), AsterTime(2, 30));
-    const AsterTradingHours hours({afternoon, first, secondSession}, {night});
+    const AsterTradingHours hours(std::vector<AsterTimeRange>{afternoon, first, secondSession}, std::vector<AsterTimeRange>{night});
     const AsterTradingCalendar calendar(friday, tuesday,
-        {AsterTradingDay(friday), AsterTradingDay(monday, friday), AsterTradingDay(tuesday)});
+        std::vector<AsterTradingDay>{AsterTradingDay(friday), AsterTradingDay(monday, friday), AsterTradingDay(tuesday)});
     const AsterInterval daily = AsterInterval::days(1);
     tick.setTradingDate(monday);
     tick.setDateTime(nightOpen);
     tick.setLastPrice(100);
     tick.setVolume(500);
     tick.setTurnover(50000);
-    AsterBarBuilderGroup scheduled(instrument, {daily, hour, minute});
+    AsterBarBuilderGroup scheduled(instrument, std::vector<AsterInterval>{daily, hour, minute});
     if (scheduled.isValid() || !scheduled.setTradingCalendar(calendar) || !scheduled.setTradingHours(hours) ||
         !scheduled.isValid() || scheduled.intervals() != std::vector<AsterInterval>{minute, hour, daily} ||
         scheduled.update(tick) != Aster::BarStatus::Started || scheduled.setTradingCalendar(calendar) ||
@@ -290,7 +295,7 @@ int main()
     const AsterInterval month = AsterInterval::months(1);
     const AsterInterval quarter = AsterInterval::quarters(1);
     const AsterInterval year = AsterInterval::years(1);
-    AsterBarBuilderGroup periods(instrument, {year, quarter, week, month});
+    AsterBarBuilderGroup periods(instrument, std::vector<AsterInterval>{year, quarter, week, month});
     tick.setDateTime(morning);
     tick.setTradingDate(monday);
     if (periods.update(tick) != Aster::BarStatus::Started ||
@@ -312,7 +317,7 @@ int main()
         return 1;
     }
 
-    AsterBarBuilderGroup historical(instrument, {year, quarter, week, month});
+    AsterBarBuilderGroup historical(instrument, std::vector<AsterInterval>{year, quarter, week, month});
     AsterBarBuilderGroup live(instrument, historical.intervals());
     AsterBarBuilder source(instrument, daily);
     historical.setTradingHours(hours);
@@ -368,7 +373,7 @@ int main()
         std::cerr << "组内源线状态或重复输入处理错误\n";
         return 1;
     }
-    AsterBarBuilderGroup atomic(instrument, {AsterInterval::minutes(4), five});
+    AsterBarBuilderGroup atomic(instrument, std::vector<AsterInterval>{AsterInterval::minutes(4), five});
     AsterBar two = source.lastBar();
     two.setInterval(AsterInterval::minutes(2));
     two.setStartTime(morning.addDays(1));
@@ -379,7 +384,8 @@ int main()
         std::cerr << "组内不兼容周期导致部分提交\n";
         return 1;
     }
-    AsterBarBuilderGroup rollback(instrument, {minute, AsterInterval::years(std::numeric_limits<int>::max())});
+    AsterBarBuilderGroup rollback(instrument,
+        std::vector<AsterInterval>{minute, AsterInterval::years(std::numeric_limits<int>::max())});
     if (!rollback.builder(minute) || rollback.setPreviousTick(tick) || !rollback.isEmpty() || rollback.builder(minute)->hasPreviousTick())
     {
         std::cerr << "无法定位年线时未回退整组行情基准\n";

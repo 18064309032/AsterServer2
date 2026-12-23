@@ -21,7 +21,7 @@ int main()
     const AsterTradingDay second(tuesday, monday);
     const AsterTradingDay third(thursday);
     const std::vector<AsterTradingDay> ordered{first, second, third};
-    const AsterTradingCalendar calendar(start, end, {third, first, second});
+    const AsterTradingCalendar calendar(start, end, std::vector<AsterTradingDay>{third, first, second});
     if (!calendar.isValid() || calendar.isEmpty() || calendar.startDate() != start || calendar.endDate() != end ||
         calendar.tradingDays() != ordered || calendar != AsterTradingCalendar(start, end, ordered) ||
         calendar == AsterTradingCalendar(start, end.addDays(1), ordered))
@@ -73,7 +73,7 @@ int main()
                 expected = expected.addDays(direction);
                 if (expected < start || expected > end)
                 {
-                    expected = {};
+                    expected = AsterDate();
                     break;
                 }
                 if (expected == monday || expected == tuesday || expected == thursday)
@@ -110,8 +110,8 @@ int main()
             }
         }
     }
-    const AsterTradingCalendar closed(start, end, {});
-    const AsterTradingCalendar single(monday, monday, {first});
+    const AsterTradingCalendar closed(start, end, std::vector<AsterTradingDay>{});
+    const AsterTradingCalendar single(monday, monday, std::vector<AsterTradingDay>{first});
     if (!closed.isValid() || !closed.isEmpty() || !closed.isClosedDay(start) || closed.nextTradingDay(start).isValid() ||
         !single.isValid() || single.tradingDays(monday, monday).size() != 1)
     {
@@ -120,14 +120,14 @@ int main()
     }
     const std::vector<AsterTradingCalendar> invalid{
         AsterTradingCalendar(),
-        AsterTradingCalendar(AsterDate(), end, {}),
-        AsterTradingCalendar(start, AsterDate(), {}),
-        AsterTradingCalendar(end, start, {}),
-        AsterTradingCalendar(start, end, {first, AsterTradingDay()}),
-        AsterTradingCalendar(start, end, {first, second, AsterTradingDay(monday)}),
-        AsterTradingCalendar(start, end, {first, AsterTradingDay(tuesday, friday)}),
-        AsterTradingCalendar(start, end, {first, AsterTradingDay(friday)}),
-        AsterTradingCalendar(start, end, {first, AsterTradingDay(end.addDays(1))})
+        AsterTradingCalendar(AsterDate(), end, std::vector<AsterTradingDay>{}),
+        AsterTradingCalendar(start, AsterDate(), std::vector<AsterTradingDay>{}),
+        AsterTradingCalendar(end, start, std::vector<AsterTradingDay>{}),
+        AsterTradingCalendar(start, end, std::vector<AsterTradingDay>{first, AsterTradingDay()}),
+        AsterTradingCalendar(start, end, std::vector<AsterTradingDay>{first, second, AsterTradingDay(monday)}),
+        AsterTradingCalendar(start, end, std::vector<AsterTradingDay>{first, AsterTradingDay(tuesday, friday)}),
+        AsterTradingCalendar(start, end, std::vector<AsterTradingDay>{first, AsterTradingDay(friday)}),
+        AsterTradingCalendar(start, end, std::vector<AsterTradingDay>{first, AsterTradingDay(end.addDays(1))})
     };
     for (const AsterTradingCalendar& rejected : invalid)
     {

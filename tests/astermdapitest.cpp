@@ -23,6 +23,21 @@ int main()
         std::cerr << "非法前置地址未被拒绝\n";
         return 1;
     }
+    if (api.login().message() != "行情前置尚未连接" ||
+        api.login("9999", "user", "test").message() != "行情前置尚未连接" ||
+        api.state() != Aster::CtpState::Disconnected)
+    {
+        std::cerr << "未连接时应拒绝行情登录并保持断开状态\n";
+        return 1;
+    }
+    if (api.login(std::string(11, 'a')).message() != "行情经纪公司编码无效" ||
+        api.login("", std::string(16, 'b')).message() != "行情用户编码无效" ||
+        api.login("", "", std::string(41, 'c')).message() != "行情密码无效" ||
+        api.login("", "", std::string("a\0b", 3)).message() != "行情密码无效")
+    {
+        std::cerr << "行情登录凭据校验异常\n";
+        return 1;
+    }
     const std::vector<std::string> codes{"MA705", "rb2705"};
     if (!api.subscribe("MA705") || !api.unsubscribe(codes) || !api.subscribeForQuote(codes) ||
         !api.unsubscribeForQuote("MA705") || !api.subscribe(codes) || !api.unsubscribe("MA705") ||

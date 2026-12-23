@@ -85,7 +85,7 @@ std::string AsterTimeZone::id() const
 {
     if (!isValid())
     {
-        return {};
+        return std::string();
     }
     if (m_timeSpec == Aster::TimeSpec::LocalTime)
     {
@@ -97,10 +97,10 @@ std::string AsterTimeZone::id() const
     }
     if (m_offsetSeconds == 0)
     {
-        return "UTC";
+        return std::string("UTC");
     }
     const int magnitude = std::abs(m_offsetSeconds);
-    std::string result = m_offsetSeconds < 0 ? "UTC-" : "UTC+";
+    std::string result(m_offsetSeconds < 0 ? "UTC-" : "UTC+");
     result += std::to_string(100 + magnitude / 3600).substr(1);
     if (magnitude % 3600 != 0)
     {
@@ -133,7 +133,7 @@ std::string AsterTimeZone::displayName(const AsterDateTime& atDateTime, NameType
     const AsterTimeZoneOffset data = zone.offsetData(atDateTime);
     if (!data.isValid())
     {
-        return {};
+        return std::string();
     }
     if (nameType == LongName)
     {
@@ -170,8 +170,8 @@ bool AsterTimeZone::hasDaylightTime() const
     }
     try
     {
-        std::chrono::sys_seconds cursor = std::chrono::sys_days{std::chrono::year{1} / 1 / 1};
-        const std::chrono::sys_seconds limit = std::chrono::sys_days{std::chrono::year{10000} / 1 / 1};
+        std::chrono::sys_seconds cursor(std::chrono::sys_days{std::chrono::year{1} / 1 / 1});
+        const std::chrono::sys_seconds limit(std::chrono::sys_days{std::chrono::year{10000} / 1 / 1});
         while (cursor < limit)
         {
             const std::chrono::sys_info info = zone.m_timeZone->get_info(cursor);
@@ -207,8 +207,8 @@ bool AsterTimeZone::hasTransitions() const
     }
     try
     {
-        const std::chrono::sys_seconds first = std::chrono::sys_days{std::chrono::year{1} / 1 / 1};
-        const std::chrono::sys_seconds limit = std::chrono::sys_days{std::chrono::year{10000} / 1 / 1};
+        const std::chrono::sys_seconds first(std::chrono::sys_days{std::chrono::year{1} / 1 / 1});
+        const std::chrono::sys_seconds limit(std::chrono::sys_days{std::chrono::year{10000} / 1 / 1});
         const std::chrono::sys_info info = zone.m_timeZone->get_info(std::chrono::sys_seconds{});
         return info.begin >= first || info.end < limit;
     }
@@ -222,12 +222,12 @@ AsterTimeZoneOffset AsterTimeZone::offsetData(const AsterDateTime& forDateTime) 
 {
     if (!forDateTime.isValid())
     {
-        return {};
+        return AsterTimeZoneOffset();
     }
     const AsterTimeZone zone = asBackendZone();
     if (!zone.isValid())
     {
-        return {};
+        return AsterTimeZoneOffset();
     }
     try
     {
@@ -247,7 +247,7 @@ AsterTimeZoneOffset AsterTimeZone::offsetData(const AsterDateTime& forDateTime) 
     }
     catch (const std::runtime_error&)
     {
-        return {};
+        return AsterTimeZoneOffset();
     }
 }
 
@@ -256,21 +256,22 @@ AsterTimeZoneOffset AsterTimeZone::nextTransition(const AsterDateTime& afterDate
     const AsterTimeZone zone = asBackendZone();
     if (!zone.m_timeZone || !afterDateTime.isValid())
     {
-        return {};
+        return AsterTimeZoneOffset();
     }
     try
     {
         const std::chrono::sys_info info = zone.m_timeZone->get_info(afterDateTime.toStdSysMilliseconds());
-        const AsterDateTime utc = AsterDateTime::fromSecsSinceEpoch(info.end.time_since_epoch().count(), AsterTimeZone::UTC);
+        const AsterDateTime utc = AsterDateTime::fromSecsSinceEpoch(
+            info.end.time_since_epoch().count(), AsterTimeZone(AsterTimeZone::UTC));
         if (!utc.isValid() || utc <= afterDateTime)
         {
-            return {};
+            return AsterTimeZoneOffset();
         }
         return AsterTimeZoneOffset(utc, zone.m_timeZone->get_info(info.end));
     }
     catch (const std::runtime_error&)
     {
-        return {};
+        return AsterTimeZoneOffset();
     }
 }
 
@@ -279,21 +280,22 @@ AsterTimeZoneOffset AsterTimeZone::previousTransition(const AsterDateTime& befor
     const AsterTimeZone zone = asBackendZone();
     if (!zone.m_timeZone || !beforeDateTime.isValid())
     {
-        return {};
+        return AsterTimeZoneOffset();
     }
     try
     {
         const std::chrono::sys_info info = zone.m_timeZone->get_info(beforeDateTime.toStdSysMilliseconds() - std::chrono::milliseconds{1});
-        const AsterDateTime utc = AsterDateTime::fromSecsSinceEpoch(info.begin.time_since_epoch().count(), AsterTimeZone::UTC);
+        const AsterDateTime utc = AsterDateTime::fromSecsSinceEpoch(
+            info.begin.time_since_epoch().count(), AsterTimeZone(AsterTimeZone::UTC));
         if (!utc.isValid() || utc >= beforeDateTime)
         {
-            return {};
+            return AsterTimeZoneOffset();
         }
         return AsterTimeZoneOffset(utc, info);
     }
     catch (const std::runtime_error&)
     {
-        return {};
+        return AsterTimeZoneOffset();
     }
 }
 
@@ -302,7 +304,7 @@ std::vector<AsterTimeZoneOffset> AsterTimeZone::transitions(const AsterDateTime&
     const AsterTimeZone zone = asBackendZone();
     if (!zone.m_timeZone || !fromDateTime.isValid() || !toDateTime.isValid() || fromDateTime > toDateTime)
     {
-        return {};
+        return std::vector<AsterTimeZoneOffset>();
     }
     std::vector<AsterTimeZoneOffset> records;
     try
@@ -315,9 +317,10 @@ std::vector<AsterTimeZoneOffset> AsterTimeZone::transitions(const AsterDateTime&
             const std::chrono::sys_info info = zone.m_timeZone->get_info(cursor);
             if (info.end <= cursor)
             {
-                return {};
+                return std::vector<AsterTimeZoneOffset>();
             }
-            const AsterDateTime utc = AsterDateTime::fromSecsSinceEpoch(cursor.time_since_epoch().count(), AsterTimeZone::UTC);
+            const AsterDateTime utc = AsterDateTime::fromSecsSinceEpoch(
+                cursor.time_since_epoch().count(), AsterTimeZone(AsterTimeZone::UTC));
             if (utc.isValid())
             {
                 records.emplace_back(utc, info);
@@ -327,7 +330,7 @@ std::vector<AsterTimeZoneOffset> AsterTimeZone::transitions(const AsterDateTime&
     }
     catch (const std::runtime_error&)
     {
-        return {};
+        return std::vector<AsterTimeZoneOffset>();
     }
     return records;
 }
@@ -362,7 +365,7 @@ AsterTimeZone AsterTimeZone::systemTimeZone()
     }
     catch (const std::runtime_error&)
     {
-        return {};
+        return AsterTimeZone();
     }
 }
 
@@ -385,7 +388,7 @@ AsterTimeZone AsterTimeZone::fromDurationAheadOfUtc(std::chrono::seconds offset)
 {
     if (offset.count() < MinUtcOffsetSecs || offset.count() > MaxUtcOffsetSecs)
     {
-        return {};
+        return AsterTimeZone();
     }
     return fromSecondsAheadOfUtc(static_cast<int>(offset.count()));
 }
@@ -424,7 +427,7 @@ std::vector<std::string> AsterTimeZone::availableTimeZoneIds()
     }
     catch (const std::runtime_error&)
     {
-        return {};
+        return std::vector<std::string>();
     }
     std::sort(ids.begin(), ids.end());
     ids.erase(std::unique(ids.begin(), ids.end()), ids.end());

@@ -57,6 +57,7 @@
 
 ### 语言与类型
 
+- 在返回值、函数传参、赋值（含重置）和条件表达式中构造新对象时，显式写出类型，例如 `return AsterError();`、`onError(AsterError(-1, "缺少行情数据"));` 和 `m_tradingDate = AsterDate();`。禁止用省略类型的 `{}` 或 `{参数列表}` 构造对象。已有对象、成员变量和同类型的函数调用结果可直接使用。传参时允许字符串字面量到 `std::string` 或 `std::string_view`、以及 `std::string` 到 `std::string_view` 的常规隐式转换。
 - 项目自有代码禁止使用 auto、lambda、普通友元和匿名命名空间。CTP SDK 和框架固定接口保持原签名。
 - 项目自有代码禁止使用 `using namespace`。引用其他命名空间中的类型、函数和常量时，直接使用完整限定名，例如 `std::chrono::year_month_day`。
 - 仅承载公开数据、没有封装约束或行为的数据聚合类型，以及 CTP 等外部接口的字段映射类型，可以使用 struct；拥有状态约束、所有权管理或业务行为的类型使用 class。

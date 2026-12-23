@@ -12,7 +12,7 @@
 #include "astertypedef.h"
 
 /**
- * @brief CTP 行情会话，连接和重连后自动以空凭据登录。合约编码均为原生编码。
+ * @brief CTP 行情会话，首次连接和重连后均由调用方发起登录。合约编码均为原生编码。
  *
  * 生命周期操作由同一控制线程串行调用。派生类销毁前须先断开连接。
  * 通知在 SDK 线程执行，引用仅在回调期间有效。回调不得抛出异常或同步释放会话。
@@ -37,7 +37,7 @@ public:
      *
      * @param address 前置地址，格式为 tcp://主机:端口。
      *
-     * @return 成功仅表示已启动，登录结果由 onLogin 通知。
+     * @return 成功仅表示已启动，连接成功由 onConnected 通知。
      */
     AsterError connect(const std::string& address);
 
@@ -45,6 +45,19 @@ public:
      * @brief 停止重连并释放会话，可重复调用，禁止在 SDK 回调线程调用。
      */
     void disconnect();
+
+    /**
+     * @brief 在已连接且未登录时提交异步行情登录请求。省略全部参数时使用空凭据。
+     *
+     * @param brokerId 经纪公司编码，最多 10 字节，默认空。
+     * @param userId 用户编码，最多 15 字节，默认空。
+     * @param password 密码，最多 40 字节，默认空。凭据仅用于本次请求。
+     *
+     * @return 参数含空字符、超长、状态不符或提交失败时直接返回错误，不触发 onLogin。
+     *         提交成功后由 onLogin 通知登录结果，断线重连后须重新提交。
+     */
+    AsterError login(const std::string& brokerId = std::string(), const std::string& userId = std::string(),
+                     const std::string& password = std::string());
 
     /**
      * @brief 登录成功后订阅行情。
@@ -158,7 +171,7 @@ public:
 
 protected:
     /**
-     * @brief 前置网络已连接，等待自动登录。
+     * @brief 前置网络已连接，调用方可在此提交登录请求。
      */
     virtual void onConnected();
 
@@ -170,9 +183,9 @@ protected:
     virtual void onDisconnected(int reason);
 
     /**
-     * @brief 自动登录结束，成功后可以提交订阅。
+     * @brief 收到登录结果，成功后可以提交订阅。
      *
-     * @param error 提交失败或登录回报错误，成功时为空。
+     * @param error 登录回报错误，成功时为空。
      */
     virtual void onLogin(const AsterError& error);
 
@@ -220,9 +233,11 @@ protected:
     virtual void onForQuoteUnsubscribed(const std::string& code, const AsterError& error, bool isLast);
 
     /**
-     * @brief 收到行情快照。
+     * @brief 收到未经市场引擎校验的行情快照。
      *
-     * @param tick 使用原生合约编码的快照，写入市场前由引擎转换编码。
+     * 交易日与行情发生时间独立解析，转换失败的字段保持无效，仍转发快照。
+     *
+     * @param tick nativeInstrumentCode() 保存原生编码，instrumentCode() 为空。引擎写入市场前须补齐标准编码。
      */
     virtual void onTick(const AsterTick& tick);
 
@@ -234,25 +249,13 @@ protected:
     virtual void onForQuote(const std::string& code);
 
     /**
-     * @brief 收到通用错误或无效行情数据。
+     * @brief 收到通用错误、空行情指针或无效询价通知。
      *
      * @param error 原始错误码和 UTF-8 描述。
+     * @param requestId CTP 请求编号，本地错误默认为 0。
+     * @param isLast 是否为最后一条响应，本地错误默认为 true。
      */
-    virtual void onError(const AsterError& error);
-
-
-private:
-    using Subscription = int (CThostFtdcMdApi::*)(char*[], int);
-
-    /**
-     * @brief 校验整批合约并提交订退请求。
-     *
-     * @param codes 原生编码列表。
-     * @param request SDK 订退操作。
-     *
-     * @return 同步提交结果。
-     */
-    AsterError submit(const std::vector<std::string>& codes, Subscription request);
+    virtual void onError(const AsterError& error, int requestId = 0, bool isLast = true);
 
 
 private:
@@ -280,33 +283,14 @@ private:
      *
      * @param value 原始数值。
      *
-     * @return 无效值转为 NaN。
+     * @return 非有限值和 CTP 最大浮点数占位符转为 NaN，其余值原样保留。
      */
-    static double number(double value);
-
-    /**
-     * @brief 清理无效价格及零占位。
-     *
-     * @param value 原始价格。
-     *
-     * @return 有效正价或 NaN。
-     */
-    static double price(double value) noexcept;
-
-    /**
-     * @brief 转换盘口档位。
-     *
-     * @param price 原始价格。
-     * @param volume 挂单量。
-     *
-     * @return 缺少有效报价时返回空档位。
-     */
-    static AsterPriceLevel level(double price, int volume);
+    static double number(double value) noexcept;
 
 
 private:
     /**
-     * @brief 通知连接成功并提交空凭据登录请求。
+     * @brief 更新连接状态并通知调用方。
      */
     void OnFrontConnected() override;
 

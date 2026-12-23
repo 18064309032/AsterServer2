@@ -15,6 +15,8 @@ add_custom_command(TARGET AsterMdApiTest POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         $<TARGET_FILE:CTP::thostmduserapi_se> $<TARGET_FILE_DIR:AsterMdApiTest>
     VERBATIM)
+add_aster_test(AsterTime)
+add_aster_test(AsterDateTime AsterTimeZone AsterTime AsterDate)
 add_aster_test(AsterTimeRange AsterTime)
 add_aster_test(AsterTradingHours AsterTimeRange AsterTime)
 add_aster_test(AsterTradingDay AsterDate)

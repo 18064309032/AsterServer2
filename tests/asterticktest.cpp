@@ -86,6 +86,32 @@ int main()
         std::cerr << "快照字段读写或五档独立性错误\n";
         return 1;
     }
+    tick.setInstrumentCode(std::string());
+    if (tick.isValid())
+    {
+        std::cerr << "缺少两种合约编码时快照不应有效\n";
+        return 1;
+    }
+    tick.setNativeInstrumentCode("MA705");
+    if (!tick.isValid() || !tick.instrumentCode().empty() || tick.nativeInstrumentCode() != "MA705")
+    {
+        std::cerr << "仅含原生编码的快照错误\n";
+        return 1;
+    }
+    tick.setInstrumentCode("MA 2705");
+    if (tick.isValid())
+    {
+        std::cerr << "原生编码不能掩盖无效标准编码\n";
+        return 1;
+    }
+    tick.setInstrumentCode("MA2705");
+    tick.setNativeInstrumentCode(std::string("MA\0X", 4));
+    if (tick.isValid())
+    {
+        std::cerr << "标准编码不能掩盖无效原生编码\n";
+        return 1;
+    }
+    tick.setNativeInstrumentCode("MA705");
     const AsterTick copy = tick;
     tick.clear();
     if (!tick.isEmpty() || !copy.isValid() || tick.isValid())
@@ -93,9 +119,10 @@ int main()
         std::cerr << "清空快照影响了副本\n";
         return 1;
     }
-    if (tick.instrumentCode() != std::string())
+    if (!tick.instrumentCode().empty() || !tick.nativeInstrumentCode().empty() ||
+        copy.instrumentCode() != "MA2705" || copy.nativeInstrumentCode() != "MA705")
     {
-        std::cerr << "标准合约编码清空失败\n";
+        std::cerr << "合约编码复制或清空失败\n";
         return 1;
     }
     if (tick.tradingDate() != AsterDate())
@@ -238,7 +265,14 @@ int main()
         std::cerr << "卖五档清空失败\n";
         return 1;
     }
-    tick.setAsk1({99.0, 10});
+    tick.setNativeInstrumentCode("MA705");
+    if (tick.isEmpty() || tick.isValid())
+    {
+        std::cerr << "仅设置原生编码时快照应非空且尚未有效\n";
+        return 1;
+    }
+    tick.clear();
+    tick.setAsk1(AsterPriceLevel(99.0, 10));
     if (tick.isEmpty() || tick.isValid() || !tick.hasAsk() || tick.hasBid() || !std::isnan(tick.midPrice()))
     {
         std::cerr << "未关联的单边盘口状态错误\n";
@@ -252,14 +286,14 @@ int main()
         std::cerr << "无成交的单边行情处理错误\n";
         return 1;
     }
-    tick.setAsk1({});
-    tick.setBid1({97.0, 12});
+    tick.setAsk1(AsterPriceLevel());
+    tick.setBid1(AsterPriceLevel(97.0, 12));
     if (!tick.isValid() || tick.hasAsk() || !tick.hasBid())
     {
         std::cerr << "仅买盘时快照无效\n";
         return 1;
     }
-    tick.setAsk1({99.0, 10});
+    tick.setAsk1(AsterPriceLevel(99.0, 10));
     tick.setLastPrice(95.0);
     tick.setPreviousSettlementPrice(100.0);
     tick.setPreviousClosePrice(99.0);
@@ -277,8 +311,8 @@ int main()
         return 1;
     }
     tick.setLastPrice(105.0);
-    tick.setBid1({});
-    tick.setAsk1({});
+    tick.setBid1(AsterPriceLevel());
+    tick.setAsk1(AsterPriceLevel());
     if (!tick.isValid() || !tick.isAtUpperLimit() || tick.isAtLowerLimit())
     {
         std::cerr << "仅有成交价的涨停快照错误\n";
@@ -293,7 +327,7 @@ int main()
         return 1;
     }
     tick = copy;
-    tick.setBid5({99.0, 0});
+    tick.setBid5(AsterPriceLevel(99.0, 0));
     if (tick.isValid())
     {
         std::cerr << "无效买五未识别\n";

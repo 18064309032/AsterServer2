@@ -24,8 +24,8 @@ int main()
         return 1;
     }
 
-    std::string message = "行情尚未登录";
-    error = {-3, message};
+    std::string message("行情尚未登录");
+    error = AsterError(-3, message);
     message.clear();
     if (!error || !error.hasError() || error.code() != -3 || error.message() != "行情尚未登录" ||
         error.toString() != "[-3] 行情尚未登录")

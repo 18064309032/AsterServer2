@@ -187,6 +187,16 @@ public:
     static AsterTime fromString(std::string_view text);
 
     /**
+     * @brief 解析整秒时间并设置独立的毫秒分量，不进行进位或跨日折返。
+     *
+     * @param text HH:mm:ss 格式的时间文本，不含小数秒。
+     * @param ms 毫秒，取值范围为 0 至 999。
+     *
+     * @return 时间解析失败或毫秒越界时返回无效时间。
+     */
+    static AsterTime fromString(std::string_view text, int ms);
+
+    /**
      * @brief 完整匹配格式，省略的分量补零。
      *
      * @param text 待解析的时间文本。

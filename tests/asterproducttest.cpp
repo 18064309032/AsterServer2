@@ -1,5 +1,6 @@
 #include <iostream>
 #include <string>
+#include <vector>
 
 #include "asterproduct.h"
 
@@ -10,18 +11,18 @@
  */
 int main()
 {
-    const std::string exchange = "SHFE";
-    const AsterTradingHours hours({{AsterTime(9, 0), AsterTime(11, 30)}},
-                                  {{AsterTime(21, 0), AsterTime(2, 30)}});
+    const std::string exchange("SHFE");
+    const AsterTradingHours hours(std::vector<AsterTimeRange>{AsterTimeRange(AsterTime(9, 0), AsterTime(11, 30))},
+                                  std::vector<AsterTimeRange>{AsterTimeRange(AsterTime(21, 0), AsterTime(2, 30))});
     const AsterTradingHours dayOnly(hours.day());
     const Aster::ProductType futures = Aster::ProductType::Futures;
     AsterProduct product;
     {
         std::string source = exchange;
         AsterTradingHours sessions = hours;
-        std::string code = "au";
-        std::string name = "黄金";
-        std::string currency = "CNY";
+        std::string code("au");
+        std::string name("黄金");
+        std::string currency("CNY");
         if (product.isValid() || product.type() != Aster::ProductType::Unknown)
         {
             std::cerr << "默认品种状态错误\n";

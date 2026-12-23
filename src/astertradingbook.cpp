@@ -1364,7 +1364,7 @@ std::vector<T> AsterTradingBook::selectRecords(const std::vector<T>& records, co
 {
     if (keys.empty() || records.empty())
     {
-        return {};
+        return std::vector<T>();
     }
     std::unordered_map<std::string, std::vector<const T*>> groups;
     for (const std::string& code : keys)

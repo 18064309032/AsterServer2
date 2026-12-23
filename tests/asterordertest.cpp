@@ -19,7 +19,7 @@ int main()
         return 1;
     }
     const AsterDate date(2027, 1, 5);
-    const AsterDateTime time(date, AsterTime(9, 0), AsterTimeZone::UTC);
+    const AsterDateTime time(date, AsterTime(9, 0), AsterTimeZone(AsterTimeZone::UTC));
     order.setBrokerId("B1");
     order.setInvestorId("I1");
     order.setUserId("U1");

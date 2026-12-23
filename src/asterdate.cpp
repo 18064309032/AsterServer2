@@ -111,7 +111,7 @@ AsterDate AsterDate::addDays(std::int64_t days) const noexcept
 {
     if (!isValid() || days < m_firstDay - m_julianDay || days > m_lastDay - m_julianDay)
     {
-        return {};
+        return AsterDate();
     }
     return fromJulianDay(m_julianDay + days);
 }
@@ -121,7 +121,7 @@ AsterDate AsterDate::addMonths(int months) const noexcept
     const std::int64_t index = (year() - 1) * 12 + month() - 1 + std::int64_t(months);
     if (!isValid() || index < 0 || index >= 9999 * 12)
     {
-        return {};
+        return AsterDate();
     }
     const AsterDate first(int(index / 12 + 1), int(index % 12 + 1), 1);
     return first.addDays((std::min)(day(), first.daysInMonth()) - 1);
@@ -220,7 +220,7 @@ std::string AsterDate::toString(std::string_view format) const
 {
     if (!isValid() || !isValidFormat(format))
     {
-        return {};
+        return std::string();
     }
     std::string result(format);
     for (std::size_t i = 0; i < format.size();)
@@ -259,7 +259,7 @@ AsterDate AsterDate::currentDate()
     std::tm local{};
     if (now == std::time_t(-1) || localtime_s(&local, &now) != 0)
     {
-        return {};
+        return AsterDate();
     }
     return AsterDate(local.tm_year + 1900, local.tm_mon + 1, local.tm_mday);
 }
@@ -273,7 +273,7 @@ AsterDate AsterDate::fromString(std::string_view text, std::string_view format)
 {
     if (text.size() != format.size() || !isValidFormat(format))
     {
-        return {};
+        return AsterDate();
     }
     int year = 0;
     int month = 0;
@@ -285,13 +285,13 @@ AsterDate AsterDate::fromString(std::string_view text, std::string_view format)
         {
             if (text[i] != token)
             {
-                return {};
+                return AsterDate();
             }
             continue;
         }
         if (text[i] < '0' || text[i] > '9')
         {
-            return {};
+            return AsterDate();
         }
         int& value = token == 'y' ? year : token == 'M' ? month : day;
         value = value * 10 + (text[i] - '0');
@@ -335,7 +335,7 @@ bool AsterDate::isValidFormat(std::string_view format) noexcept
             continue;
         }
         const unsigned flag = token == 'y' ? 1u : token == 'M' ? 2u : 4u;
-        const std::string_view field = token == 'y' ? "yyyy" : token == 'M' ? "MM" : "dd";
+        const std::string_view field(token == 'y' ? "yyyy" : token == 'M' ? "MM" : "dd");
         if ((seen & flag) != 0 || !format.substr(i).starts_with(field))
         {
             return false;

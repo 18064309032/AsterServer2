@@ -39,7 +39,7 @@ public:
     AsterDateTime() noexcept;
 
     /**
-     * @brief 按本地时区构造，有效日期配空时间时使用午夜。
+     * @brief 按本地时区构造。日期或时间无效时不生成时间点，保留已设置的分量。
      *
      * @param date 当地日期。
      * @param time 当地钟面时间。
@@ -48,7 +48,7 @@ public:
     AsterDateTime(const AsterDate& date, const AsterTime& time, TransitionResolution resolve = TransitionResolution::LegacyBehavior);
 
     /**
-     * @brief 按指定时区解释钟面时间。越界、时区不可用或拒绝歧义时无效。
+     * @brief 按指定时区解释钟面时间。日期或时间无效、越界、时区不可用或拒绝歧义时无效。
      *
      * @param date 当地日期。
      * @param time 当地钟面时间。
@@ -75,7 +75,7 @@ public:
     /**
      * @brief 读取当前时区中的日历日期。
      *
-     * @return 无效时返回空日期。
+     * @return 当地日期或尚未配对的日期分量，未设置时返回空日期。
      */
     AsterDate date() const;
 
@@ -387,7 +387,7 @@ public:
      *
      * @return 时间点超出当地日期范围时无效。
      */
-    static AsterDateTime fromSecsSinceEpoch(std::int64_t secs, const AsterTimeZone& zone = AsterTimeZone::LocalTime);
+    static AsterDateTime fromSecsSinceEpoch(std::int64_t secs, const AsterTimeZone& zone = AsterTimeZone(AsterTimeZone::LocalTime));
 
     /**
      * @brief 读取系统时钟相对于 Unix 纪元的计数。
@@ -404,7 +404,7 @@ public:
      *
      * @return 时间点超出当地日期范围时无效。
      */
-    static AsterDateTime fromMSecsSinceEpoch(std::int64_t msecs, const AsterTimeZone& zone = AsterTimeZone::LocalTime);
+    static AsterDateTime fromMSecsSinceEpoch(std::int64_t msecs, const AsterTimeZone& zone = AsterTimeZone(AsterTimeZone::LocalTime));
 
     /**
      * @brief 解析 yyyy-MM-dd 加空格或 T 及 HH:mm:ss，允许小数秒和 Z 或数值偏移。
@@ -490,5 +490,6 @@ private:
 
     AsterTimeZone m_zone; ///< 日期时间的表示方式。
     std::int64_t m_msecs; ///< UTC Unix 毫秒时间戳。
+    AsterDate m_pendingDate; ///< 在设置时间前单独指定的日期。
     AsterTime m_pendingTime; ///< 在设置日期前单独指定的时间。
 };

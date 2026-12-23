@@ -1,6 +1,7 @@
 #include <cmath>
 #include <iostream>
 #include <limits>
+#include <vector>
 
 #include "asterbarbuilder.h"
 
@@ -208,9 +209,9 @@ int main()
     const AsterTimeRange secondSession(AsterTime(10, 30), AsterTime(11, 30));
     const AsterTimeRange afternoon(AsterTime(13, 30), AsterTime(15, 0));
     const AsterTimeRange night(AsterTime(21, 0), AsterTime(2, 30));
-    const AsterTradingHours hours({afternoon, first, secondSession}, {night});
+    const AsterTradingHours hours(std::vector<AsterTimeRange>{afternoon, first, secondSession}, std::vector<AsterTimeRange>{night});
     const AsterTradingCalendar calendar(friday, tuesday,
-        {AsterTradingDay(friday), AsterTradingDay(monday, friday), AsterTradingDay(tuesday)});
+        std::vector<AsterTradingDay>{AsterTradingDay(friday), AsterTradingDay(monday, friday), AsterTradingDay(tuesday)});
     const AsterInterval daily = AsterInterval::days(1);
     tick.setTradingDate(monday);
     tick.setDateTime(nightOpen);
@@ -321,7 +322,7 @@ int main()
     }
 
     AsterBarBuilder split(daily);
-    const AsterTradingHours splitHours({first}, {
+    const AsterTradingHours splitHours(std::vector<AsterTimeRange>{first}, std::vector<AsterTimeRange>{
         AsterTimeRange(AsterTime(0, 0), AsterTime(2, 30)), AsterTimeRange(AsterTime(21, 0), AsterTime(0, 0))});
     tick.setDateTime(nightOpen.addSecs(4 * 3600));
     if (!split.setTradingHours(splitHours) || split.update(tick) != Aster::BarStatus::Started ||

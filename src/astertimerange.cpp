@@ -123,13 +123,13 @@ std::string AsterTimeRange::toString(std::string_view format) const
 {
     if (!isValid())
     {
-        return {};
+        return std::string();
     }
     const std::string first = m_start.toString(format);
     const std::string last = m_end.toString(format);
     if (first.empty() || last.empty())
     {
-        return {};
+        return std::string();
     }
     return first + "-" + last;
 }
@@ -154,7 +154,7 @@ AsterTimeRange AsterTimeRange::fromString(std::string_view text, std::string_vie
             separator = text.find('-', separator);
             if (separator == std::string_view::npos)
             {
-                return {};
+                return AsterTimeRange();
             }
             ++separator;
         }
@@ -162,13 +162,13 @@ AsterTimeRange AsterTimeRange::fromString(std::string_view text, std::string_vie
     separator = text.find('-', separator);
     if (separator == std::string_view::npos)
     {
-        return {};
+        return AsterTimeRange();
     }
     const AsterTime first = AsterTime::fromString(text.substr(0, separator), format);
     const AsterTime last = AsterTime::fromString(text.substr(separator + 1), format);
     if (!first.isValid() || !last.isValid())
     {
-        return {};
+        return AsterTimeRange();
     }
     return AsterTimeRange(first, last);
 }

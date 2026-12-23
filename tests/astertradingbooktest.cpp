@@ -1,4 +1,5 @@
 #include <iostream>
+#include <vector>
 
 #include "astertradingbook.h"
 
@@ -10,7 +11,7 @@
 int main()
 {
     const AsterDate date(2027, 1, 5);
-    const AsterDateTime time(date, AsterTime(9, 0), AsterTimeZone::UTC);
+    const AsterDateTime time(date, AsterTime(9, 0), AsterTimeZone(AsterTimeZone::UTC));
     AsterInvestor investor;
     investor.setBrokerId("B1");
     investor.setInvestorId("I1");
@@ -213,7 +214,7 @@ int main()
     history.setPositionDate(Aster::PositionDate::History);
     AsterPosition shortPosition = position;
     shortPosition.setDirection(Aster::PositionDirection::Short);
-    if (!book.setPositions({position, history, shortPosition}) || book.positionCount() != 3 ||
+    if (!book.setPositions(std::vector<AsterPosition>{position, history, shortPosition}) || book.positionCount() != 3 ||
         book.positions(instrument).size() != 3 || book.longVolume("MA2705") != 20 ||
         book.shortVolume("MA2705") != 10 || book.netVolume("MA2705") != 10 ||
         book.availableLongVolume("MA2705") != 2 * position.availableVolume() ||
@@ -225,7 +226,8 @@ int main()
     }
     AsterPosition invalid = position;
     invalid.setInvestorId("I2");
-    if (book.setPositions({history, invalid}) || book.setPositions({position, position}) ||
+    if (book.setPositions(std::vector<AsterPosition>{history, invalid}) ||
+        book.setPositions(std::vector<AsterPosition>{position, position}) ||
         book.positionCount() != 3 || !book.position(history).isValid())
     {
         std::cerr << "错误快照破坏了原持仓\n";
@@ -261,9 +263,11 @@ int main()
     detail.setSettlementPrice(2510.0);
     detail.setTradingDate(AsterDate(2027, 1, 5));
     detail.setSettlementId(1);
-    if (!book.setPositionDetails({detail}) || !book.updatePositionDetail(detail) ||
+    if (!book.setPositionDetails(std::vector<AsterPositionDetail>{detail}) || !book.updatePositionDetail(detail) ||
         book.positionDetails(history).size() != 1 || !book.positionDetails(position).empty() ||
-        book.positionDetailCount() != 1 || !book.setPositionDetails({}) || !book.setPositions({}) ||
+        book.positionDetailCount() != 1 ||
+        !book.setPositionDetails(std::vector<AsterPositionDetail>{}) ||
+        !book.setPositions(std::vector<AsterPosition>{}) ||
         book.positionDetailCount() != 0 || book.hasPosition())
     {
         std::cerr << "持仓明细归属或空快照清理失败\n";
@@ -331,7 +335,7 @@ int main()
     fill.setOrderSysId("S3");
     const std::vector<std::string> codes{"MA2709", "unknown", "MA2705", "MA2709"};
     if (!batch.updateOrder(later) || !batch.addTrade(fill) ||
-        !batch.setPositions({history, position, shortPosition}) || !batch.updatePositionDetail(detail))
+        !batch.setPositions(std::vector<AsterPosition>{history, position, shortPosition}) || !batch.updatePositionDetail(detail))
     {
         std::cerr << "批量查询数据构造失败\n";
         return 1;

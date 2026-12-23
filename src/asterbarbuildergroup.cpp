@@ -65,7 +65,7 @@ bool AsterBarBuilderGroup::setInstrument(const AsterInstrument& instrument)
 
 bool AsterBarBuilderGroup::addInterval(const AsterInterval& interval)
 {
-    return addIntervals({interval});
+    return addIntervals(std::vector<AsterInterval>{interval});
 }
 
 bool AsterBarBuilderGroup::addIntervals(const std::vector<AsterInterval>& intervals)

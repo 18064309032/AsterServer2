@@ -2,6 +2,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <limits>
 
 #include "asterbarbuilder.h"
@@ -438,7 +439,7 @@ bool AsterBarBuilder::periodDates(const AsterInterval& interval, const AsterDate
     }
     if (interval.unit() == Aster::IntervalUnit::Day && m_tradingCalendar.isValid())
     {
-        const std::int64_t index = std::ranges::lower_bound(days, date, {}, &AsterTradingDay::date) - days.begin();
+        const std::int64_t index = std::ranges::lower_bound(days, date, std::ranges::less(), &AsterTradingDay::date) - days.begin();
         const std::int64_t begin = index - index % count;
         const std::int64_t limit = std::min(begin + count, static_cast<std::int64_t>(days.size()));
         first = days[static_cast<std::size_t>(begin)].date();
@@ -478,8 +479,8 @@ bool AsterBarBuilder::periodDates(const AsterInterval& interval, const AsterDate
     if (m_tradingCalendar.isValid())
     {
         // 所属交易日已验证存在，两个边界之间至少有一个交易日。
-        first = std::ranges::lower_bound(days, first, {}, &AsterTradingDay::date)->date();
-        last = (std::ranges::upper_bound(days, last, {}, &AsterTradingDay::date) - 1)->date();
+        first = std::ranges::lower_bound(days, first, std::ranges::less(), &AsterTradingDay::date)->date();
+        last = (std::ranges::upper_bound(days, last, std::ranges::less(), &AsterTradingDay::date) - 1)->date();
     }
     return true;
 }

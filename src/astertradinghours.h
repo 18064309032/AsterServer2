@@ -22,7 +22,8 @@ public:
      * @param day 日盘区间，至少一段。
      * @param night 可选的夜盘区间，允许跨午夜。
      */
-    AsterTradingHours(const std::vector<AsterTimeRange>& day, const std::vector<AsterTimeRange>& night = {});
+    explicit AsterTradingHours(const std::vector<AsterTimeRange>& day,
+                               const std::vector<AsterTimeRange>& night = std::vector<AsterTimeRange>());
 
 public:
     /**

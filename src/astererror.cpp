@@ -37,7 +37,7 @@ std::string AsterError::toString() const
 {
     if (!hasError())
     {
-        return {};
+        return std::string();
     }
 
     std::string text = "[" + std::to_string(m_code) + "]";

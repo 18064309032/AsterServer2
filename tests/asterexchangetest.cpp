@@ -22,8 +22,8 @@ int main()
         return 1;
     }
 
-    std::string code = "New-Market-123";
-    std::string name = "New Market";
+    std::string code("New-Market-123");
+    std::string name("New Market");
     const AsterExchange custom(code, name, utc);
     code.clear();
     name.clear();

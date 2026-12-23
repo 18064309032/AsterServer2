@@ -35,6 +35,20 @@ public:
     void setInstrumentCode(const std::string& instrumentCode);
 
     /**
+     * @brief 获取原生合约编码。
+     *
+     * @return 本快照持有的只读引用，未设置时为空。
+     */
+    const std::string& nativeInstrumentCode() const noexcept;
+
+    /**
+     * @brief 设置原生合约编码，不改变标准合约编码。
+     *
+     * @param nativeInstrumentCode 行情源提供的合约编码。
+     */
+    void setNativeInstrumentCode(const std::string& nativeInstrumentCode);
+
+    /**
      * @brief 获取交易日。
      *
      * @return 交易日。
@@ -429,6 +443,9 @@ public:
     /**
      * @brief 检查编码、交易日、发生时间和各字段格式，接收时间可缺省。
      *
+     * 标准编码与原生编码至少提供一个，所有非空编码均不得含空格或 ASCII 控制字符。
+     * 写入市场或合成 K 线前须补齐标准编码。
+     *
      * @return 基本资料有效且存在最新价、买一或卖一时为真。
      */
     bool isValid() const noexcept;
@@ -517,6 +534,15 @@ public:
 
 private:
     /**
+     * @brief 检查合约编码的字符，不要求编码非空。
+     *
+     * @param code 标准编码或原生编码。
+     *
+     * @return 不含空格或 ASCII 控制字符时为真。
+     */
+    static bool hasValidCodeCharacters(const std::string& code) noexcept;
+
+    /**
      * @brief 检查价格。
      *
      * @param value 待检查的数值。
@@ -536,6 +562,7 @@ private:
 
 private:
     std::string m_instrumentCode;       ///< 标准合约编码
+    std::string m_nativeInstrumentCode; ///< 原生合约编码
 
     AsterDate m_tradingDate;            ///< 交易日
     AsterDateTime m_dateTime;           ///< 行情发生时间

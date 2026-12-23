@@ -411,7 +411,7 @@ AsterTick AsterMarket::tick(const std::string& instrumentCode) const
     const std::unordered_map<std::string, AsterTick>::const_iterator it = m_ticks.find(instrumentCode);
     if (it == m_ticks.end())
     {
-        return {};
+        return AsterTick();
     }
     return it->second;
 }
@@ -493,12 +493,12 @@ AsterBar AsterMarket::bar(const std::string& instrumentCode, const AsterInterval
     const decltype(m_bars)::const_iterator group = m_bars.find(instrumentCode);
     if (group == m_bars.end())
     {
-        return {};
+        return AsterBar();
     }
     const std::unordered_map<AsterInterval, AsterBar>::const_iterator it = group->second.find(interval);
     if (it == group->second.end())
     {
-        return {};
+        return AsterBar();
     }
     return it->second;
 }
@@ -514,7 +514,7 @@ std::vector<AsterBar> AsterMarket::bars(const std::string& instrumentCode, const
     const decltype(m_bars)::const_iterator group = m_bars.find(instrumentCode);
     if (group == m_bars.end())
     {
-        return {};
+        return std::vector<AsterBar>();
     }
     std::vector<AsterBar> snapshots;
     std::unordered_set<AsterInterval> seen;
@@ -540,7 +540,7 @@ std::vector<AsterBar> AsterMarket::bars(const std::string& instrumentCode) const
     const decltype(m_bars)::const_iterator group = m_bars.find(instrumentCode);
     if (group == m_bars.end())
     {
-        return {};
+        return std::vector<AsterBar>();
     }
     std::vector<AsterBar> snapshots;
     for (const std::pair<const AsterInterval, AsterBar>& item : group->second)

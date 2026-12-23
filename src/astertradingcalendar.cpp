@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cstdint>
+#include <functional>
 #include <set>
 
 #include "astertradingcalendar.h"
@@ -32,8 +33,8 @@ AsterTradingCalendar::AsterTradingCalendar(const AsterDate& startDate, const Ast
     }
 
     std::vector<AsterTradingDay> sorted(tradingDays);
-    std::ranges::sort(sorted, {}, &AsterTradingDay::date);
-    if (std::ranges::adjacent_find(sorted, {}, &AsterTradingDay::date) != sorted.end())
+    std::ranges::sort(sorted, std::ranges::less(), &AsterTradingDay::date);
+    if (std::ranges::adjacent_find(sorted, std::ranges::equal_to(), &AsterTradingDay::date) != sorted.end())
     {
         return;
     }
@@ -84,7 +85,8 @@ bool AsterTradingCalendar::hasNightSession(const AsterDate& tradingDay) const no
 
 AsterTradingDay AsterTradingCalendar::tradingDay(const AsterDate& date) const noexcept
 {
-    const std::vector<AsterTradingDay>::const_iterator it = std::ranges::lower_bound(m_tradingDays, date, {}, &AsterTradingDay::date);
+    const std::vector<AsterTradingDay>::const_iterator it =
+        std::ranges::lower_bound(m_tradingDays, date, std::ranges::less(), &AsterTradingDay::date);
     return it != m_tradingDays.end() && it->date() == date ? *it : AsterTradingDay{};
 }
 
@@ -97,7 +99,7 @@ AsterDate AsterTradingCalendar::tradingDayForNight(const AsterDate& nightDate) c
 {
     if (!nightDate.isValid())
     {
-        return {};
+        return AsterDate();
     }
     const std::vector<AsterTradingDay>::const_iterator it = std::ranges::find(m_tradingDays, nightDate, &AsterTradingDay::nightDate);
     return it == m_tradingDays.end() ? AsterDate{} : it->date();
@@ -117,19 +119,19 @@ AsterDate AsterTradingCalendar::addTradingDays(const AsterDate& date, int days) 
 {
     if (!contains(date))
     {
-        return {};
+        return AsterDate();
     }
     if (days == 0)
     {
         return date;
     }
     const std::vector<AsterTradingDay>::const_iterator boundary = days > 0
-        ? std::ranges::upper_bound(m_tradingDays, date, {}, &AsterTradingDay::date)
-        : std::ranges::lower_bound(m_tradingDays, date, {}, &AsterTradingDay::date);
+        ? std::ranges::upper_bound(m_tradingDays, date, std::ranges::less(), &AsterTradingDay::date)
+        : std::ranges::lower_bound(m_tradingDays, date, std::ranges::less(), &AsterTradingDay::date);
     const std::int64_t index = (boundary - m_tradingDays.begin()) + static_cast<std::int64_t>(days) - (days > 0 ? 1 : 0);
     if (index < 0 || index >= static_cast<std::int64_t>(m_tradingDays.size()))
     {
-        return {};
+        return AsterDate();
     }
     return m_tradingDays[static_cast<std::size_t>(index)].date();
 }
@@ -140,8 +142,10 @@ int AsterTradingCalendar::tradingDaysTo(const AsterDate& from, const AsterDate& 
     {
         return 0;
     }
-    const std::vector<AsterTradingDay>::const_iterator first = std::ranges::upper_bound(m_tradingDays, from, {}, &AsterTradingDay::date);
-    const std::vector<AsterTradingDay>::const_iterator last = std::ranges::upper_bound(m_tradingDays, to, {}, &AsterTradingDay::date);
+    const std::vector<AsterTradingDay>::const_iterator first =
+        std::ranges::upper_bound(m_tradingDays, from, std::ranges::less(), &AsterTradingDay::date);
+    const std::vector<AsterTradingDay>::const_iterator last =
+        std::ranges::upper_bound(m_tradingDays, to, std::ranges::less(), &AsterTradingDay::date);
     return static_cast<int>(last - first);
 }
 
@@ -154,10 +158,12 @@ std::vector<AsterTradingDay> AsterTradingCalendar::tradingDays(const AsterDate& 
 {
     if (!contains(from) || !contains(to) || from > to)
     {
-        return {};
+        return std::vector<AsterTradingDay>();
     }
-    const std::vector<AsterTradingDay>::const_iterator first = std::ranges::lower_bound(m_tradingDays, from, {}, &AsterTradingDay::date);
-    const std::vector<AsterTradingDay>::const_iterator last = std::ranges::upper_bound(m_tradingDays, to, {}, &AsterTradingDay::date);
+    const std::vector<AsterTradingDay>::const_iterator first =
+        std::ranges::lower_bound(m_tradingDays, from, std::ranges::less(), &AsterTradingDay::date);
+    const std::vector<AsterTradingDay>::const_iterator last =
+        std::ranges::upper_bound(m_tradingDays, to, std::ranges::less(), &AsterTradingDay::date);
     return std::vector<AsterTradingDay>(first, last);
 }
 
