@@ -12,7 +12,6 @@
 int main()
 {
     static_assert(std::is_default_constructible_v<AsterMdApi>);
-    static_assert(std::is_final_v<AsterMdApi>);
     AsterMdApi api;
     if (api.state() != Aster::CtpState::Disconnected || api.isConnected() ||
         api.isLoggedIn() || api.tradingDate().isValid() || AsterMdApi::version().empty())
@@ -20,8 +19,8 @@ int main()
         std::cerr << "初始行情状态或 SDK 版本错误\n";
         return 1;
     }
-    if (!api.connect("") || !api.connect("tcp://:1234") || !api.connect("tcp://localhost:65536") ||
-        !api.connect("tcp://localhost:0") || !api.connect("tcp://localhost:1234x"))
+    if (!api.start(AsterCtpAddress("")) || !api.start(AsterCtpAddress("tcp://:1234")) || !api.start(AsterCtpAddress("tcp://localhost:65536")) ||
+        !api.start(AsterCtpAddress("tcp://localhost:0")) || !api.start(AsterCtpAddress("tcp://localhost:1234x")))
     {
         std::cerr << "非法前置地址未被拒绝\n";
         return 1;
@@ -56,8 +55,8 @@ int main()
         std::cerr << "合约编码校验异常\n";
         return 1;
     }
-    api.disconnect();
-    api.disconnect();
+    api.stop();
+    api.stop();
     if (api.state() != Aster::CtpState::Disconnected)
     {
         std::cerr << "重复断开后状态异常\n";

@@ -15,7 +15,7 @@ enum class TestStep
 /**
  * @brief 验证多个接收者共享事件，订阅操作只在主线程执行。
  */
-class EventReceiver final
+class EventReceiver
 {
 public:
     /**
@@ -42,7 +42,7 @@ public:
     }
 
     /**
-     * @brief 验证同一类型的第二个方法不会覆盖原订阅。
+     * @brief 验证同一标识的第二个方法不会覆盖原订阅。
      *
      * @param text 意外收到的消息。
      */
@@ -59,18 +59,16 @@ public:
     void onNumber(const int& value)
     {
         m_total += value;
-        asterApp.unsubscribe<int>(this);
+        asterApp.unsubscribe(AsterEvent::MdHeartbeatWarning, this);
     }
 
     /**
      * @brief 在同轮派发中取消另一个接收者。
-     *
-     * @param value 本轮计数。
      */
-    void onCancelPeer(const unsigned int& value)
+    void onCancelPeer()
     {
-        m_total += static_cast<int>(value);
-        asterApp.unsubscribe<unsigned int>(m_peer);
+        m_total += 10;
+        asterApp.unsubscribe(AsterEvent::MdConnected, m_peer);
     }
 
     /**
@@ -78,10 +76,10 @@ public:
      *
      * @param value 测试事件。
      */
-    void onFailure(const bool& value)
+    void onFailure(const AsterError& value)
     {
-        m_notified = value;
-        asterApp.unsubscribe<bool>(this);
+        m_notified = !value;
+        asterApp.unsubscribe(AsterEvent::MdLoginFinished, this);
         throw std::runtime_error("测试事件回调异常隔离");
     }
 
@@ -109,7 +107,7 @@ public:
             m_rejected = true;
         }
         std::string text("B");
-        asterApp.post(text);
+        asterApp.post(AsterEvent::MdForQuoteReceived, text);
         text.clear();
     }
 
@@ -118,9 +116,9 @@ public:
      *
      * @param step 当前检查阶段。
      */
-    void onStep(const TestStep& step)
+    void onStep(int step)
     {
-        switch (step)
+        switch (static_cast<TestStep>(step))
         {
         case TestStep::Exercise:
             m_peer->exercise();
@@ -139,9 +137,9 @@ public:
      */
     void exercise()
     {
-        asterApp.post(std::string("A"));
-        if (!asterApp.unsubscribe<std::string>(this) || asterApp.unsubscribe<std::string>(this) ||
-            !asterApp.subscribe(this, &EventReceiver::onText))
+        asterApp.post(AsterEvent::MdForQuoteReceived, std::string("A"));
+        if (!asterApp.unsubscribe(AsterEvent::MdForQuoteReceived, this) || asterApp.unsubscribe(AsterEvent::MdForQuoteReceived, this) ||
+            !asterApp.subscribe(AsterEvent::MdForQuoteReceived, this, &EventReceiver::onText))
         {
             asterApp.exit(11);
             return;
@@ -149,16 +147,16 @@ public:
 
         std::thread worker(&EventReceiver::produce, this);
         worker.join();
-        asterApp.post(2);
-        asterApp.post(3);
-        asterApp.post(10U);
-        asterApp.post(true);
+        asterApp.post(AsterEvent::MdHeartbeatWarning, 2);
+        asterApp.post(AsterEvent::MdHeartbeatWarning, 3);
+        asterApp.post(AsterEvent::MdConnected);
+        asterApp.post(AsterEvent::MdLoginFinished, AsterError());
         if (!m_text.empty() || m_total != 0)
         {
             asterApp.exit(12);
             return;
         }
-        asterApp.post(TestStep::Verify);
+        asterApp.post(AsterEvent::MdDisconnected, static_cast<int>(TestStep::Verify));
     }
 
     /**
@@ -173,16 +171,16 @@ public:
             return;
         }
 
-        if (!asterApp.subscribe(this, &EventReceiver::onNumber) ||
+        if (!asterApp.subscribe(AsterEvent::MdHeartbeatWarning, this, &EventReceiver::onNumber) ||
             asterApp.unsubscribe(this) != (m_total == 12 ? 3U : 2U) ||
             asterApp.unsubscribe(this) != 0)
         {
             asterApp.exit(14);
             return;
         }
-        asterApp.post(5);
-        asterApp.post(std::string("C"));
-        asterApp.post(TestStep::Finish);
+        asterApp.post(AsterEvent::MdHeartbeatWarning, 5);
+        asterApp.post(AsterEvent::MdForQuoteReceived, std::string("C"));
+        asterApp.post(AsterEvent::MdDisconnected, static_cast<int>(TestStep::Finish));
     }
 
     /**
@@ -226,36 +224,36 @@ int main(int argc, char** argv)
 
     {
         EventReceiver temporary;
-        if (!app.subscribe(&temporary, &EventReceiver::onText))
+        if (!app.subscribe(AsterEvent::MdForQuoteReceived, &temporary, &EventReceiver::onText))
         {
             return 3;
         }
-        app.post(std::string("退订后销毁"));
+        app.post(AsterEvent::MdForQuoteReceived, std::string("退订后销毁"));
         if (app.unsubscribe(&temporary) != 1)
         {
             return 4;
         }
     }
 
-    app.post(std::string("无人订阅"));
-    if (!app.subscribe(&first, &EventReceiver::onText) ||
-        app.subscribe(&first, &EventReceiver::onDuplicate) ||
-        app.subscribe(&first, &EventReceiver::onText) ||
-        !app.subscribe(&second, &EventReceiver::onText) ||
-        !app.subscribe(&first, &EventReceiver::onFailure) ||
-        !app.subscribe(&second, &EventReceiver::onFailure) ||
-        !app.subscribe(&first, &EventReceiver::onNumber) ||
-        !app.subscribe(&second, &EventReceiver::onNumber) ||
-        !app.subscribe(&first, &EventReceiver::onCancelPeer) ||
-        !app.subscribe(&second, &EventReceiver::onCancelPeer) ||
-        !app.subscribe(&second, &EventReceiver::onStep))
+    app.post(AsterEvent::MdForQuoteReceived, std::string("无人订阅"));
+    if (!app.subscribe(AsterEvent::MdForQuoteReceived, &first, &EventReceiver::onText) ||
+        app.subscribe(AsterEvent::MdForQuoteReceived, &first, &EventReceiver::onDuplicate) ||
+        app.subscribe(AsterEvent::MdForQuoteReceived, &first, &EventReceiver::onText) ||
+        !app.subscribe(AsterEvent::MdForQuoteReceived, &second, &EventReceiver::onText) ||
+        !app.subscribe(AsterEvent::MdLoginFinished, &first, &EventReceiver::onFailure) ||
+        !app.subscribe(AsterEvent::MdLoginFinished, &second, &EventReceiver::onFailure) ||
+        !app.subscribe(AsterEvent::MdHeartbeatWarning, &first, &EventReceiver::onNumber) ||
+        !app.subscribe(AsterEvent::MdHeartbeatWarning, &second, &EventReceiver::onNumber) ||
+        !app.subscribe(AsterEvent::MdConnected, &first, &EventReceiver::onCancelPeer) ||
+        !app.subscribe(AsterEvent::MdConnected, &second, &EventReceiver::onCancelPeer) ||
+        !app.subscribe(AsterEvent::MdDisconnected, &second, &EventReceiver::onStep))
     {
         return 1;
     }
 
-    app.post(TestStep::Exercise);
+    app.post(AsterEvent::MdDisconnected, static_cast<int>(TestStep::Exercise));
     const int code = app.exec();
-    if (code != 0 || app.subscribe(&first, &EventReceiver::onNumber))
+    if (code != 0 || app.subscribe(AsterEvent::MdHeartbeatWarning, &first, &EventReceiver::onNumber))
     {
         std::cerr << "事件订阅测试失败，阶段 " << code << '\n';
         return 2;

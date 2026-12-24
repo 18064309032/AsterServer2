@@ -150,12 +150,26 @@ std::size_t AsterApplication::unsubscribe(const void* object)
     return count;
 }
 
+void AsterApplication::post(std::weak_ptr<const void> session, std::function<void()> task)
+{
+    enqueue(std::bind_front(&AsterApplication::executeSession, std::move(session), std::move(task)));
+}
+
 void AsterApplication::cancelTimer(std::uint64_t id)
 {
     if (id != trantor::InvalidTimerId && !m_stopping->load())
     {
         drogon::app().getLoop()->invalidateTimer(id);
     }
+}
+
+AsterApplication& AsterApplication::instance()
+{
+    if (!s_instance)
+    {
+        throw std::logic_error("请在 main 中创建 AsterApplication 实例后再访问应用");
+    }
+    return *s_instance;
 }
 
 void AsterApplication::checkConfiguration() const
@@ -170,15 +184,15 @@ void AsterApplication::checkSubscriptionThread() const
 {
     if (!isCurrentThread())
     {
-        throw std::logic_error("请在应用主线程订阅或取消订阅");
+        throw std::logic_error("请在应用主线程修改订阅或同步发布事件");
     }
 }
 
-std::vector<std::weak_ptr<std::function<void(const void*)>>> AsterApplication::subscribers(std::type_index type) const
+std::vector<std::weak_ptr<std::function<void(const void*)>>> AsterApplication::subscribers(const void* key) const
 {
     std::vector<std::weak_ptr<std::function<void(const void*)>>> receivers;
     std::lock_guard<std::mutex> lock(m_subscriptionMutex);
-    const decltype(m_subscriptions)::const_iterator it = m_subscriptions.find(type);
+    const decltype(m_subscriptions)::const_iterator it = m_subscriptions.find(key);
     if (m_stopping->load() || it == m_subscriptions.end())
     {
         return receivers;
@@ -227,15 +241,6 @@ void AsterApplication::shutdown(int code)
     }
 }
 
-AsterApplication& AsterApplication::instance()
-{
-    if (!s_instance)
-    {
-        throw std::logic_error("请在 main 中创建 AsterApplication 实例后再访问应用");
-    }
-    return *s_instance;
-}
-
 void AsterApplication::dispatch(const std::vector<std::weak_ptr<std::function<void(const void*)>>>& receivers,
                                 const std::shared_ptr<const void>& event)
 {
@@ -259,6 +264,14 @@ void AsterApplication::dispatch(const std::vector<std::weak_ptr<std::function<vo
         {
             LOG_ERROR << "事件处理出现未知异常";
         }
+    }
+}
+
+void AsterApplication::executeSession(const std::weak_ptr<const void>& session, const std::function<void()>& task)
+{
+    if (!session.expired())
+    {
+        task();
     }
 }
 

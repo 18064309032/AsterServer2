@@ -2,7 +2,6 @@
 
 #include <cstddef>
 #include <initializer_list>
-#include <mutex>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -18,9 +17,9 @@
  * @brief 按编码管理当前市场的基础资料和最新行情。每类资料的编码在市场内唯一，区分大小写。
  *
  * 批量查询按输入键首次出现的顺序返回，跳过重复键及缺失项；空集合返回空结果。
- * 行情查询返回独立快照，批量查询在一次加锁内完成。
+ * 行情查询返回独立快照。同一市场实例的读写由调用方在同一线程串行完成。
  * 查询指针由市场持有，扩容和原位更新不改变对象地址。删除对应对象、清空、
- * 赋值或销毁市场后不得继续使用。行情接口之间可并发调用。变更基础资料或清空市场时，调用方须与其他访问同步。
+ * 赋值或销毁市场后不得继续使用。
  */
 class AsterMarket
 {
@@ -625,7 +624,7 @@ public:
 
 private:
     /**
-     * @brief 按编码顺序查找记录。共享行情容器由调用方在读取及复制期间持锁。
+     * @brief 按编码顺序查找记录。
      *
      * @tparam T 市场记录类型。
      * @param records 编码索引。
@@ -644,9 +643,6 @@ private:
     std::unordered_map<std::string, std::string> m_nativeCodes; ///< 原生编码到标准编码
     std::unordered_map<std::string, AsterTradingCalendar> m_tradingCalendars; ///< 各交易所日历
 
-    mutable std::mutex m_tickMutex; ///< 保护并发行情读写
     std::unordered_map<std::string, AsterTick> m_ticks; ///< 按标准合约编码保存的最新快照
-
-    mutable std::mutex m_barMutex; ///< 保护 K 线并发读写
     std::unordered_map<std::string, std::unordered_map<AsterInterval, AsterBar>> m_bars; ///< 各合约分周期最新 K 线
 };

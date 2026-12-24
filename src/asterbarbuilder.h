@@ -23,6 +23,8 @@
  */
 class AsterBarBuilder
 {
+    friend class AsterBarBuilderGroup; // 组内试算未提交时，统一更新各周期的操作结果。
+
 public:
     /**
      * @brief 创建等待配置周期的合成器。
@@ -184,6 +186,13 @@ public:
     bool finish(const AsterDateTime& dateTime);
 
     /**
+     * @brief 查询本周期最近一次更新或结束的结果，初始化及重置后为 Ignored。
+     *
+     * @return Completed 表示刚完成一根线，是否同时开启新线由 hasCurrentBar() 判断。
+     */
+    Aster::BarStatus status() const noexcept;
+
+    /**
      * @brief 获取正在形成的 K 线。
      *
      * @return 独立快照，不存在时返回空对象。
@@ -205,7 +214,7 @@ public:
     AsterBar lastBar() const;
 
     /**
-     * @brief 清除本次完成标记，保留最近完成线与合成进度。
+     * @brief 将 Completed 清为 Ignored，保留其他状态、最近完成线与合成进度。
      */
     void clearCompletedBar() noexcept;
 
@@ -376,5 +385,5 @@ private:
     AsterBar m_previousBar;       ///< 上次接受的源 K 线，用于模式、顺序和重复校验。
     AsterBar m_currentBar;        ///< 正在形成的 K 线。
     AsterBar m_lastBar;           ///< 最近完成的 K 线。
-    bool m_completed;             ///< 本次操作是否完成了 K 线。
+    Aster::BarStatus m_status;    ///< 本周期最近一次合成操作的结果。
 };

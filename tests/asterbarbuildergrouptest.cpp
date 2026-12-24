@@ -61,6 +61,9 @@ int main()
     tick.setTurnover(1110);
     tick.setLastPrice(11);
     if (multi.update(tick) != Aster::BarStatus::Completed || multi.completedBarCount() != 1 ||
+        multi.builder(minute)->status() != Aster::BarStatus::Completed || !multi.hasCurrentBar(minute) ||
+        multi.builder(five)->status() != Aster::BarStatus::Updated ||
+        multi.builder(fifteen)->status() != Aster::BarStatus::Updated ||
         !multi.hasCompletedBar(minute) || multi.hasCompletedBar(five) || multi.currentBar(five).volume() != 10 ||
         multi.currentBar(fifteen).turnover() != 110 || multi.previousTick().volume() != 110)
     {
@@ -102,13 +105,18 @@ int main()
         return 1;
     }
     if (multi.update(tick) != Aster::BarStatus::Ignored || multi.hasCompletedBars() ||
+        multi.builder(minute)->status() != Aster::BarStatus::Ignored ||
+        multi.builder(five)->status() != Aster::BarStatus::Ignored ||
         !multi.completedBar(five).isEmpty() || !multi.hasLastBar(five) || multi.lastBars().size() != 2)
     {
         std::cerr << "本次完成集合与最近完成快照混淆\n";
         return 1;
     }
     if (!multi.finish(minute) || multi.hasCurrentBar(minute) || !multi.hasCurrentBar(five) ||
+        multi.builder(minute)->status() != Aster::BarStatus::Completed ||
         multi.completedBarCount() != 1 || multi.update(invalid) != Aster::BarStatus::Rejected ||
+        multi.builder(minute)->status() != Aster::BarStatus::Rejected ||
+        multi.builder(five)->status() != Aster::BarStatus::Rejected ||
         multi.hasCompletedBars() || !multi.lastBar(minute).isCompleted())
     {
         std::cerr << "单周期结束或拒绝输入后状态错误\n";
@@ -125,6 +133,8 @@ int main()
     tick.setDateTime(start.addSecs(320));
     tick.setVolume(135);
     if (multi.update(tick) != Aster::BarStatus::Updated || multi.hasCurrentBar(minute) ||
+        multi.builder(minute)->status() != Aster::BarStatus::Ignored ||
+        multi.builder(five)->status() != Aster::BarStatus::Updated ||
         multi.currentBar(five).volume() != 25 || multi.currentBar(fifteen).volume() != 35)
     {
         std::cerr << "已封闭周期干扰其他周期\n";
@@ -141,7 +151,11 @@ int main()
     tick.setVolume(140);
     if (multi.update(tick) != Aster::BarStatus::Started || multi.currentBar(hour).volume() != 5 ||
         multi.currentBar(minute).volume() != 5 || multi.currentBar(five).volume() != 30 ||
+        multi.builder(minute)->status() != Aster::BarStatus::Started ||
+        multi.builder(five)->status() != Aster::BarStatus::Updated ||
         multi.finish(five, start.addSecs(599)) || !multi.finish(five, start.addSecs(600)) ||
+        multi.builder(five)->status() != Aster::BarStatus::Completed || multi.hasCurrentBar(five) ||
+        multi.builder(minute)->status() != Aster::BarStatus::Ignored ||
         multi.completedBarCount() != 1 || !multi.finish() || multi.completedBarCount() != 2 ||
         multi.finish() || multi.hasCompletedBars() || multi.lastBarCount() != 3)
     {
@@ -196,6 +210,7 @@ int main()
     tick.setDateTime(start.addSecs(420));
     tick.setTradingDate(date.addDays(1));
     if (group.update(tick) != Aster::BarStatus::Rejected || single->hasLastBar() ||
+        single->status() != Aster::BarStatus::Rejected || group.builder(five)->status() != Aster::BarStatus::Rejected ||
         group.tradingDate() != date || group.currentBarCount() != 2 || group.hasCompletedBars())
     {
         std::cerr << "长周期拒绝输入后短周期不应提前切换\n";
@@ -368,6 +383,7 @@ int main()
     }
     if (historical.isEmpty() || historical.hasPreviousTick() || historical.setTradingHours(hours) ||
         historical.update(source.lastBar()) != Aster::BarStatus::Ignored || historical.hasCompletedBars() ||
+        historical.builders().front().status() != Aster::BarStatus::Ignored ||
         historical.update(tick) != Aster::BarStatus::Rejected || live.update(source.lastBar()) != Aster::BarStatus::Rejected)
     {
         std::cerr << "组内源线状态或重复输入处理错误\n";
@@ -379,6 +395,8 @@ int main()
     two.setStartTime(morning.addDays(1));
     two.setEndTime(two.startTime().addSecs(120));
     if (atomic.update(two) != Aster::BarStatus::Rejected || !atomic.isEmpty() || atomic.hasCurrentBars() ||
+        atomic.builders().front().status() != Aster::BarStatus::Rejected ||
+        atomic.builder(five)->status() != Aster::BarStatus::Rejected ||
         !atomic.removeInterval(five) || atomic.update(two) != Aster::BarStatus::Started)
     {
         std::cerr << "组内不兼容周期导致部分提交\n";

@@ -9,9 +9,7 @@ AsterMarket::AsterMarket()
     , m_instruments()
     , m_nativeCodes()
     , m_tradingCalendars()
-    , m_tickMutex()
     , m_ticks()
-    , m_barMutex()
     , m_bars()
 {
 }
@@ -390,7 +388,6 @@ bool AsterMarket::updateTick(const AsterTick& tick)
     {
         return false;
     }
-    const std::lock_guard<std::mutex> lock(m_tickMutex);
     const std::unordered_map<std::string, AsterTick>::iterator it = m_ticks.find(code);
     if (it == m_ticks.end())
     {
@@ -407,7 +404,6 @@ bool AsterMarket::updateTick(const AsterTick& tick)
 
 AsterTick AsterMarket::tick(const std::string& instrumentCode) const
 {
-    const std::lock_guard<std::mutex> lock(m_tickMutex);
     const std::unordered_map<std::string, AsterTick>::const_iterator it = m_ticks.find(instrumentCode);
     if (it == m_ticks.end())
     {
@@ -423,7 +419,6 @@ AsterTick AsterMarket::tick(const AsterInstrument& instrument) const
 
 std::vector<AsterTick> AsterMarket::ticks(const std::vector<std::string>& instrumentCodes) const
 {
-    const std::lock_guard<std::mutex> lock(m_tickMutex);
     std::vector<AsterTick> snapshots;
     for (const AsterTick* item : selectRecords(m_ticks, instrumentCodes))
     {
@@ -434,7 +429,6 @@ std::vector<AsterTick> AsterMarket::ticks(const std::vector<std::string>& instru
 
 std::vector<AsterTick> AsterMarket::ticks() const
 {
-    const std::lock_guard<std::mutex> lock(m_tickMutex);
     std::vector<AsterTick> snapshots;
     snapshots.reserve(m_ticks.size());
     for (const std::pair<const std::string, AsterTick>& entry : m_ticks)
@@ -446,19 +440,16 @@ std::vector<AsterTick> AsterMarket::ticks() const
 
 bool AsterMarket::containsTick(const std::string& instrumentCode) const
 {
-    const std::lock_guard<std::mutex> lock(m_tickMutex);
     return m_ticks.contains(instrumentCode);
 }
 
 std::size_t AsterMarket::tickCount() const
 {
-    const std::lock_guard<std::mutex> lock(m_tickMutex);
     return m_ticks.size();
 }
 
 void AsterMarket::clearTicks()
 {
-    const std::lock_guard<std::mutex> lock(m_tickMutex);
     m_ticks.clear();
 }
 
@@ -469,7 +460,6 @@ bool AsterMarket::updateBar(const AsterBar& bar)
     {
         return false;
     }
-    const std::lock_guard<std::mutex> lock(m_barMutex);
     std::unordered_map<AsterInterval, AsterBar>& periods = m_bars[code];
     const std::unordered_map<AsterInterval, AsterBar>::iterator it = periods.find(bar.interval());
     if (it == periods.end())
@@ -489,7 +479,6 @@ bool AsterMarket::updateBar(const AsterBar& bar)
 
 AsterBar AsterMarket::bar(const std::string& instrumentCode, const AsterInterval& interval) const
 {
-    const std::lock_guard<std::mutex> lock(m_barMutex);
     const decltype(m_bars)::const_iterator group = m_bars.find(instrumentCode);
     if (group == m_bars.end())
     {
@@ -510,7 +499,6 @@ AsterBar AsterMarket::bar(const AsterInstrument& instrument, const AsterInterval
 
 std::vector<AsterBar> AsterMarket::bars(const std::string& instrumentCode, const std::vector<AsterInterval>& intervals) const
 {
-    const std::lock_guard<std::mutex> lock(m_barMutex);
     const decltype(m_bars)::const_iterator group = m_bars.find(instrumentCode);
     if (group == m_bars.end())
     {
@@ -536,7 +524,6 @@ std::vector<AsterBar> AsterMarket::bars(const AsterInstrument& instrument, const
 
 std::vector<AsterBar> AsterMarket::bars(const std::string& instrumentCode) const
 {
-    const std::lock_guard<std::mutex> lock(m_barMutex);
     const decltype(m_bars)::const_iterator group = m_bars.find(instrumentCode);
     if (group == m_bars.end())
     {
@@ -557,7 +544,6 @@ std::vector<AsterBar> AsterMarket::bars(const AsterInstrument& instrument) const
 
 std::vector<AsterBar> AsterMarket::bars(const std::vector<std::string>& instrumentCodes, const AsterInterval& interval) const
 {
-    const std::lock_guard<std::mutex> lock(m_barMutex);
     std::vector<AsterBar> snapshots;
     std::unordered_set<std::string> seen;
     for (const std::string& instrumentCode : instrumentCodes)
@@ -583,7 +569,6 @@ std::vector<AsterBar> AsterMarket::bars(std::initializer_list<std::string> instr
 
 std::vector<AsterBar> AsterMarket::bars(const AsterInterval& interval) const
 {
-    const std::lock_guard<std::mutex> lock(m_barMutex);
     std::vector<AsterBar> snapshots;
     for (const decltype(m_bars)::value_type& entry : m_bars)
     {
@@ -598,7 +583,6 @@ std::vector<AsterBar> AsterMarket::bars(const AsterInterval& interval) const
 
 std::vector<AsterBar> AsterMarket::bars() const
 {
-    const std::lock_guard<std::mutex> lock(m_barMutex);
     std::vector<AsterBar> snapshots;
     for (const decltype(m_bars)::value_type& entry : m_bars)
     {
@@ -612,14 +596,12 @@ std::vector<AsterBar> AsterMarket::bars() const
 
 bool AsterMarket::containsBar(const std::string& instrumentCode, const AsterInterval& interval) const
 {
-    const std::lock_guard<std::mutex> lock(m_barMutex);
     const decltype(m_bars)::const_iterator group = m_bars.find(instrumentCode);
     return group != m_bars.end() && group->second.contains(interval);
 }
 
 std::size_t AsterMarket::barCount() const
 {
-    const std::lock_guard<std::mutex> lock(m_barMutex);
     std::size_t count = 0;
     for (const decltype(m_bars)::value_type& entry : m_bars)
     {
@@ -630,14 +612,12 @@ std::size_t AsterMarket::barCount() const
 
 std::size_t AsterMarket::barCount(const std::string& instrumentCode) const
 {
-    const std::lock_guard<std::mutex> lock(m_barMutex);
     const decltype(m_bars)::const_iterator group = m_bars.find(instrumentCode);
     return group == m_bars.end() ? 0 : group->second.size();
 }
 
 void AsterMarket::clearBars()
 {
-    const std::lock_guard<std::mutex> lock(m_barMutex);
     m_bars.clear();
 }
 

@@ -1,14 +1,14 @@
 # AsterEvent 事件设计
 
-[架构设计](架构设计.md) · [柜台引擎设计稿](AsterCtpEngine.md)
+[架构设计](架构设计.md) · [行情接入](AsterMdApi.md)
 
-**状态为设计稿，尚未实施。** 当前应用按事件类的 C++ 类型订阅，9 个派生类承载 14 种事件。目标方案按静态事件标识订阅，回调直接接收业务参数。拆分原始与标准行情后共有 15 个标识。
+应用按静态事件标识订阅，回调直接接收业务参数。目前共有 46 个标识。
 
 ## 1　调用方式
 
 ```cpp
-asterApp.subscribe(AsterEvent::MdTickReceived, this, &AsterMarketEngine::onTick);
-asterApp.post(AsterEvent::MdTickReceived, tick);
+asterApp.subscribe(AsterEvent::MdTickReceived, this, &AsterMarketEngine::onTickReceived);
+asterApp.publish(AsterEvent::MdTickReceived, std::move(tick));
 
 // 行情引擎补齐合约信息并完成校验后发布
 asterApp.post(AsterEvent::TickReceived, normalizedTick);
@@ -20,10 +20,10 @@ asterApp.unsubscribe(this);
 行情引擎只订阅原始行情。指标、策略、推送等引擎按需订阅标准行情。两条通道共用 AsterTick，避免行情引擎再次消费自己的输出。
 
 ```cpp
-asterApp.subscribe(AsterEvent::MdSubscribed, this, &AsterCtpEngine::onSubscribed);
-asterApp.post(AsterEvent::MdSubscribed, code, error, isLast);
+asterApp.subscribe(AsterEvent::MdSubscribed, this, &AsterMarketEngine::onSubscribed);
+asterApp.publish(AsterEvent::MdSubscribed, code, error, isLast);
 
-void AsterCtpEngine::onSubscribed(
+void AsterMarketEngine::onSubscribed(
     const std::string& code, const AsterError& error, bool isLast);
 ```
 
@@ -38,8 +38,22 @@ void AsterCtpEngine::onSubscribed(
 
 #include <string>
 
+class AsterAccount;
+class AsterCommissionRate;
+class AsterDate;
+class AsterExchange;
+class AsterInstrument;
+class AsterInvestor;
+class AsterMarginRate;
+class AsterOrder;
+class AsterPosition;
+class AsterPositionDetail;
+class AsterProduct;
+class AsterTrade;
 class AsterBar;
 class AsterError;
+class AsterMarket;
+class AsterMulticastInstrument;
 class AsterTick;
 
 template<typename... Args>
@@ -56,38 +70,87 @@ public:
 class AsterEvent
 {
 public:
+    inline static constexpr AsterEventKey<AsterMarket> MarketLoaded{}; ///< 完整市场基础资料已加载。
+    inline static constexpr AsterEventKey<> MdConnected{}; ///< 行情前置已连接，尚需登录。
+    inline static constexpr AsterEventKey<int> MdDisconnected{}; ///< 行情前置已断开，携带断开原因。
+    inline static constexpr AsterEventKey<int> MdHeartbeatWarning{}; ///< 行情心跳告警，携带距上次接收数据的秒数。
+    inline static constexpr AsterEventKey<AsterError> MdLoginFinished{}; ///< 行情登录结果，包含登录失败。
+    inline static constexpr AsterEventKey<AsterError> MdLogoutFinished{}; ///< 行情登出结果。
+    /// 组播合约快照、结果、请求编号、是否最后一条。
+    inline static constexpr AsterEventKey<AsterMulticastInstrument, AsterError, int, bool> MdMulticastInstrumentQueried{};
+
+    inline static constexpr AsterEventKey<std::string, AsterError, bool> MdSubscribed{}; ///< 行情订阅响应，依次为原生合约编码、结果、是否最后一条。
+    inline static constexpr AsterEventKey<std::string, AsterError, bool> MdUnsubscribed{}; ///< 行情退订响应，依次为原生合约编码、结果、是否最后一条。
+    inline static constexpr AsterEventKey<std::string, AsterError, bool> MdForQuoteSubscribed{}; ///< 询价订阅响应，依次为原生合约编码、结果、是否最后一条。
+    inline static constexpr AsterEventKey<std::string, AsterError, bool> MdForQuoteUnsubscribed{}; ///< 询价退订响应，依次为原生合约编码、结果、是否最后一条。
+    inline static constexpr AsterEventKey<std::string> MdForQuoteReceived{}; ///< 收到询价通知，携带原生合约编码。
+    inline static constexpr AsterEventKey<AsterError, int, bool> MdError{}; ///< 行情错误，依次为错误、请求编号、是否最后一条。
+
+    inline static constexpr AsterEventKey<AsterTick> MdTickReceived{}; ///< 柜台原始行情快照。
+    inline static constexpr AsterEventKey<AsterTick> TickReceived{}; ///< 行情引擎处理后的标准行情快照。
+
+    inline static constexpr AsterEventKey<AsterBar> BarStarted{}; ///< K 线开始时的快照。
+    inline static constexpr AsterEventKey<AsterBar> BarUpdated{}; ///< K 线更新后的快照。
+    inline static constexpr AsterEventKey<AsterBar> BarCompleted{}; ///< K 线完成时的快照。
+
+    inline static constexpr AsterEventKey<> TdConnected{}; ///< 连接成功。
+    inline static constexpr AsterEventKey<int> TdDisconnected{}; ///< 断线原因。
+    inline static constexpr AsterEventKey<int> TdHeartbeatWarning{}; ///< 心跳超时秒数。
+    inline static constexpr AsterEventKey<AsterError> TdAuthenticationFinished{}; ///< 认证结果。
+    inline static constexpr AsterEventKey<AsterError> TdLoginFinished{}; ///< 登录结果。
+    inline static constexpr AsterEventKey<AsterError> TdLogoutFinished{}; ///< 登出结果。
+    inline static constexpr AsterEventKey<AsterError> TdPasswordUpdated{}; ///< 修改交易密码结果。
+    inline static constexpr AsterEventKey<AsterError> TdSettlementConfirmed{}; ///< 确认结算结果。
+    inline static constexpr AsterEventKey<AsterError, int, bool> TdError{}; ///< 错误、请求编号、是否结束。
+    inline static constexpr AsterEventKey<AsterExchange, AsterError, int, bool> TdExchangeQueried{}; ///< 交易所、错误、请求编号、是否结束。
+    inline static constexpr AsterEventKey<AsterProduct, AsterError, int, bool> TdProductQueried{}; ///< 品种、错误、请求编号、是否结束。
+    inline static constexpr AsterEventKey<AsterInstrument, AsterError, int, bool> TdInstrumentQueried{}; ///< 合约、错误、请求编号、是否结束。
+    inline static constexpr AsterEventKey<AsterInvestor, AsterError, int, bool> TdInvestorQueried{}; ///< 投资者、错误、请求编号、是否结束。
+    inline static constexpr AsterEventKey<AsterAccount, AsterError, int, bool> TdAccountQueried{}; ///< 资金账户、错误、请求编号、是否结束。
+    inline static constexpr AsterEventKey<AsterPosition, AsterError, int, bool> TdPositionQueried{}; ///< 持仓、错误、请求编号、是否结束。
+    inline static constexpr AsterEventKey<AsterPositionDetail, AsterError, int, bool> TdPositionDetailQueried{}; ///< 持仓明细、错误、请求编号、是否结束。
+    inline static constexpr AsterEventKey<AsterOrder, AsterError, int, bool> TdOrderQueried{}; ///< 委托、错误、请求编号、是否结束。
+    inline static constexpr AsterEventKey<AsterTrade, AsterError, int, bool> TdTradeQueried{}; ///< 成交、错误、请求编号、是否结束。
+    inline static constexpr AsterEventKey<AsterMarginRate, AsterError, int, bool> TdMarginRateQueried{}; ///< 保证金率、错误、请求编号、是否结束。
+    inline static constexpr AsterEventKey<AsterCommissionRate, AsterError, int, bool> TdCommissionRateQueried{}; ///< 手续费率、错误、请求编号、是否结束。
+    inline static constexpr AsterEventKey<std::string, AsterError, int, bool> TdSettlementInfoQueried{}; ///< 结算单、错误、请求编号、是否结束。
+    inline static constexpr AsterEventKey<AsterDate, AsterError, int, bool> TdSettlementConfirmationQueried{}; ///< 结算确认记录、错误、请求编号、是否结束。
+    inline static constexpr AsterEventKey<int, AsterError, int, bool> TdMaxOrderVolumeQueried{}; ///< 最大报单数量、错误、请求编号、是否结束。
+    inline static constexpr AsterEventKey<AsterOrder> TdOrderReceived{}; ///< 柜台委托回报。
+    inline static constexpr AsterEventKey<AsterTrade> TdTradeReceived{}; ///< 柜台成交回报。
+    inline static constexpr AsterEventKey<std::string, AsterError, int> TdOrderInsertFailed{}; ///< 报单引用、错误、请求编号。
+    inline static constexpr AsterEventKey<int, AsterError, int> TdOrderActionFailed{}; ///< 操作引用、错误、请求编号。
+    inline static constexpr AsterEventKey<std::string, std::string, std::string> TdInstrumentStatusChanged{}; ///< 交易所、原生合约编码、柜台状态代码。
+
+private:
     AsterEvent() = delete;
-
-    inline static constexpr AsterEventKey<> MdConnected{};
-    inline static constexpr AsterEventKey<int> MdDisconnected{};
-    inline static constexpr AsterEventKey<int> MdHeartbeatWarning{};
-    inline static constexpr AsterEventKey<AsterError> MdLoginFinished{};
-
-    inline static constexpr AsterEventKey<std::string, AsterError, bool> MdSubscribed{};
-    inline static constexpr AsterEventKey<std::string, AsterError, bool> MdUnsubscribed{};
-    inline static constexpr AsterEventKey<std::string, AsterError, bool> MdForQuoteSubscribed{};
-    inline static constexpr AsterEventKey<std::string, AsterError, bool> MdForQuoteUnsubscribed{};
-    inline static constexpr AsterEventKey<std::string> MdForQuoteReceived{};
-    inline static constexpr AsterEventKey<AsterError, int, bool> MdError{};
-
-    inline static constexpr AsterEventKey<AsterTick> MdTickReceived{};
-    inline static constexpr AsterEventKey<AsterTick> TickReceived{};
-    inline static constexpr AsterEventKey<AsterBar> BarStarted{};
-    inline static constexpr AsterEventKey<AsterBar> BarUpdated{};
-    inline static constexpr AsterEventKey<AsterBar> BarCompleted{};
+    AsterEvent(const AsterEvent&) = delete;
+    AsterEvent& operator=(const AsterEvent&) = delete;
+    AsterEvent(AsterEvent&&) = delete;
+    AsterEvent& operator=(AsterEvent&&) = delete;
 };
 ```
 
 | 事件 | 参数含义，按声明顺序 |
 |---|---|
+| MarketLoaded | 完整市场资料快照，初始化和更新共用，只在整批成功后投递 |
 | MdConnected | 前置连接成功，无参数。登录结果另行通知 |
 | MdDisconnected / MdHeartbeatWarning | 断开原因 / 距上次接收数据的秒数 |
 | MdLoginFinished | 登录结果，含失败 |
+| MdLogoutFinished | 登出结果，含失败 |
+| MdMulticastInstrumentQueried | 组播合约快照、结果、请求编号、是否最后一条 |
 | 四种订退响应 | 原生合约编码、操作结果、是否最后一条。事件名表示收到响应，成功与否看 error |
 | MdForQuoteReceived | 原生合约编码 |
 | MdError | 错误、请求编号、是否最后一条。原先省略后两项的调用显式传入 0 和 true |
 | MdTickReceived / TickReceived | 柜台原始快照 / 标准化快照 |
 | BarStarted / BarUpdated / BarCompleted | 新建、更新、完成时的 K 线快照 |
+
+### 交易接口的事件约定
+
+- AsterTdApi 启动后只连接。上层显式发起认证、登录、查询和交易操作。重连后重新登录，公共流和私有流均使用 QUICK 模式，历史委托和成交需主动查询核对。
+- 会话操作和查询共用一个在途请求。查询事件依次携带数据、错误、请求编号和结束标志。空结果允许以默认值结束。结算单分片拼接后再转码。整批合约查询成功后才提交编码映射。
+- 启动后接收 MarketLoaded，或通过查询期货合约建立编码映射。缺少映射时拒绝报撤单，无法匹配的委托和成交回报通过 TdError 报告。
+- 报撤单提交成功只表示柜台接口受理请求。失败事件携带报单引用或操作引用、错误和请求编号。委托状态和成交分别由 TdOrderReceived、TdTradeReceived 通知。凭据不进入事件。
 
 ## 3　AsterApplication 目标接口
 
@@ -107,9 +170,13 @@ void post(const AsterEventKey<Args...>& event, Values&&... values);
 
 - 同一对象对同一标识只注册一次，重复订阅返回 false。单项退订返回是否移除，全部退订返回移除数量。
 - 上述签名省略约束。实现须在编译期检查参数数量和逐项类型。投递时去除顶层 cv 和引用后精确匹配，回调允许按值或常量左值引用接收，拒绝可写引用及隐式数值转换。
-- post 用于通知。无订阅者时直接返回，不保证订阅者执行顺序。报单、撤单等执行请求须单独解决唯一执行者、关联、超时及重启核对。send 和 request 仍为候选接口。
+- post(event, ...) 异步广播事件。无订阅者时直接返回，不保证订阅者执行顺序。报单、撤单等执行请求须单独解决唯一执行者、关联、超时及重启核对。send 和 request 仍为候选接口。
 
 ## 4　派发与所有权
+
+- post(session, task) 向主循环排队，任务只借用接收对象。主线程在接收对象销毁前结束会话，已失效的任务不会执行。
+- publish(event, ...) 在主线程同步通知当时的订阅者。AsterMdApi 在同一条主循环任务中先确认会话并更新状态，再发布结果，避免后续断线抢先改变状态。订阅者可以在回调中停止引擎。
+- 以下流程描述异步事件广播。
 
 1. 主线程建立订阅。建议按静态常量地址查找通道，同一负载的不同标识拥有独立订阅表。仅按负载类型查找会混淆三个 Bar 事件。
 2. 允许跨线程投递。取得订阅快照后，将参数按值复制或移动到本次投递持有的 std::tuple 中。不得保存 SDK 指针或调用栈引用。
@@ -118,7 +185,6 @@ void post(const AsterEventKey<Args...>& event, Values&&... values);
 
 ## 5　迁移与待确认项
 
-- 迁移时同步调整 AsterApplication、AsterMdApi、CMake 和测试，移除旧 events 目录、事件派生类、asterevent.cpp 和 Aster::EventType。当前文档提交不改变现有实现。
 - **标识生命周期**　地址只在进程内使用，不可写入数据库或网络协议。公开构造允许创建局部标识，禁止复制仍不足以保证静态寿命。实施前在私有构造并授权 AsterEvent 与编译期唯一标识方案之间定稿。
 - **单次投递信息**　静态标识无法表达每次投递的编号、时间、耗时或过期状态。拟取消旧事件实例的计时和比较接口，迁移前核对使用点。监控需要时在投递层采集，业务关联仍使用独立请求号或序号。
 - **失败处理**　实现前明确入队失败、回调异常及停机时剩余通知的处置。交易凭据禁止广播。

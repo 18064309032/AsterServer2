@@ -2,24 +2,6 @@
 
 namespace Aster
 {
-    enum class EventType
-    {
-        MdConnected,            ///< 行情连接成功。
-        MdDisconnected,         ///< 行情连接断开。
-        MdHeartbeatWarning,     ///< 行情心跳警告。
-        MdLogin,                ///< 行情登录响应。
-        MdSubscribed,           ///< 行情订阅响应。
-        MdUnsubscribed,         ///< 行情取消订阅响应。
-        MdForQuoteSubscribed,   ///< 询价订阅响应。
-        MdForQuoteUnsubscribed, ///< 询价取消订阅响应。
-        MdForQuote,             ///< 询价通知。
-        MdError,                ///< 行情错误。
-        Tick,                   ///< 行情快照。
-        BarStarted,             ///< K 线开始。
-        BarUpdated,             ///< K 线更新。
-        BarCompleted            ///< K 线完成。
-    };
-
     enum class CtpState
     {
         Disconnected, ///< 未启动或已主动断开。
@@ -27,6 +9,12 @@ namespace Aster
         Connected,    ///< 网络已连接，尚未登录或登录失败。
         LoggingIn,    ///< 已提交登录请求。
         LoggedIn      ///< 已登录，可以订阅。
+    };
+
+    enum class LoginMode
+    {
+        Trade,    ///< 交易。
+        Transfer  ///< 转账。
     };
 
     enum class TimeSpec

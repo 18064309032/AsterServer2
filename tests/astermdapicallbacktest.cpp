@@ -8,295 +8,13 @@
 
 #include "asterapplication.h"
 #include "astermdapi.h"
-#include "astermdconnectedevent.h"
-#include "astermddisconnectedevent.h"
-#include "astermderrorevent.h"
-#include "astermdheartbeatevent.h"
-#include "astermdloginevent.h"
-#include "astermdquoteevent.h"
-#include "astermdsubscribeevent.h"
-#include "astertickevent.h"
-
-/**
- * @brief 离线替代 SDK，记录请求并由测试显式驱动回报。
- */
-class TestMdApi final : public CThostFtdcMdApi
-{
-public:
-    /**
-     * @brief 初始化空会话。
-     */
-    TestMdApi()
-        : m_spi(nullptr)
-        , m_requestId(0)
-        , m_released(false)
-        , m_requests()
-    {
-    }
-
-public:
-    /**
-     * @brief 获取 SDK 回调入口。
-     *
-     * @return 仅在注册后有效。
-     */
-    CThostFtdcMdSpi& spi() const
-    {
-        return *m_spi;
-    }
-
-    /**
-     * @brief 获取最近的请求编号。
-     *
-     * @return 未登录时为零。
-     */
-    int requestId() const
-    {
-        return m_requestId;
-    }
-
-    /**
-     * @brief 检查释放顺序。
-     *
-     * @return 先注销再释放时为真。
-     */
-    bool released() const
-    {
-        return m_released;
-    }
-
-    /**
-     * @brief 检查提交的操作及合约。
-     *
-     * @return 本次测试的请求记录。
-     */
-    const std::string& requests() const
-    {
-        return m_requests;
-    }
-
-private:
-    /**
-     * @brief 记录提交的原生编码。
-     *
-     * @param operation 操作标识。
-     * @param codes 原生编码数组。
-     * @param count 数组大小。
-     *
-     * @return 退订询价时模拟同步失败。
-     */
-    int record(char operation, char** codes, int count)
-    {
-        m_requests += operation;
-        for (int index = 0; index < count; ++index)
-        {
-            m_requests += codes[index];
-        }
-        return operation == 'U' ? -3 : 0;
-    }
-
-public:
-    /**
-     * @brief 获取测试工厂使用的实例。
-     *
-     * @return 进程内的测试会话。
-     */
-    static TestMdApi& instance()
-    {
-        static TestMdApi session;
-        return session;
-    }
-
-public:
-    /**
-     * @brief 验证释放前已解除注册。
-     */
-    void Release() override
-    {
-        m_released = m_spi == nullptr;
-    }
-
-    /**
-     * @brief 保留异步连接阶段，等待测试驱动。
-     */
-    void Init() override
-    {
-        m_released = false;
-    }
-
-    /**
-     * @brief 无需等待网络线程。
-     *
-     * @return 固定成功。
-     */
-    int Join() override
-    {
-        return 0;
-    }
-
-    /**
-     * @brief 禁用同步交易日查询。
-     *
-     * @return 空字符串。
-     */
-    const char* GetTradingDay() override
-    {
-        return "";
-    }
-
-    /**
-     * @brief 前置地址不用于网络连接。
-     */
-    void RegisterFront(char*) override
-    {
-    }
-
-    /**
-     * @brief 不使用名字服务。
-     */
-    void RegisterNameServer(char*) override
-    {
-    }
-
-    /**
-     * @brief 不使用 FENS。
-     */
-    void RegisterFensUserInfo(CThostFtdcFensUserInfoField*) override
-    {
-    }
-
-    /**
-     * @brief 记录回调对象。
-     *
-     * @param spi 注销时为空。
-     */
-    void RegisterSpi(CThostFtdcMdSpi* spi) override
-    {
-        m_spi = spi;
-    }
-
-    /**
-     * @brief 记录行情订阅。
-     *
-     * @param codes 原生合约编码。
-     * @param count 数量。
-     *
-     * @return 提交状态。
-     */
-    int SubscribeMarketData(char** codes, int count) override
-    {
-        return record('S', codes, count);
-    }
-
-    /**
-     * @brief 记录行情退订。
-     *
-     * @param codes 原生合约编码。
-     * @param count 数量。
-     *
-     * @return 提交状态。
-     */
-    int UnSubscribeMarketData(char** codes, int count) override
-    {
-        return record('T', codes, count);
-    }
-
-    /**
-     * @brief 记录询价订阅。
-     *
-     * @param codes 原生合约编码。
-     * @param count 数量。
-     *
-     * @return 提交状态。
-     */
-    int SubscribeForQuoteRsp(char** codes, int count) override
-    {
-        return record('Q', codes, count);
-    }
-
-    /**
-     * @brief 记录询价退订。
-     *
-     * @param codes 原生合约编码。
-     * @param count 数量。
-     *
-     * @return 提交状态。
-     */
-    int UnSubscribeForQuoteRsp(char** codes, int count) override
-    {
-        return record('U', codes, count);
-    }
-
-    /**
-     * @brief 分别检查空凭据和显式凭据。
-     *
-     * @param request 本次请求。
-     * @param requestId 请求序号。
-     *
-     * @return 拒绝指定的测试用户。
-     */
-    int ReqUserLogin(CThostFtdcReqUserLoginField* request, int requestId) override
-    {
-        m_requestId = requestId;
-        if (request->UserID[0] == '\0')
-        {
-            return !request->BrokerID[0] && !request->Password[0] ? 0 : -1;
-        }
-        return std::string(request->BrokerID) == "9999" && std::string(request->UserID) == "user" &&
-            std::string(request->Password) == "test" ? 0 : -2;
-    }
-
-    /**
-     * @brief 不使用登出。
-     *
-     * @return 拒绝未预期的请求。
-     */
-    int ReqUserLogout(CThostFtdcUserLogoutField*, int) override
-    {
-        return -1;
-    }
-
-    /**
-     * @brief 不使用组播。
-     *
-     * @return 拒绝未预期的请求。
-     */
-    int ReqQryMulticastInstrument(CThostFtdcQryMulticastInstrumentField*, int) override
-    {
-        return -1;
-    }
-
-private:
-    CThostFtdcMdSpi* m_spi; ///< 当前注册的生产代码回调对象。
-    int m_requestId; ///< 原始请求编号。
-    bool m_released; ///< 注销及释放顺序是否正确。
-    std::string m_requests; ///< 按提交顺序记录的合约。
-};
-
-/**
- * @brief 仅测试目标提供 SDK 工厂实现。
- *
- * @return 离线会话。
- */
-CThostFtdcMdApi* CThostFtdcMdApi::CreateFtdcMdApi(const char*, bool, bool)
-{
-    return &TestMdApi::instance();
-}
-
-/**
- * @brief 提供离线版本标识。
- *
- * @return 测试版本。
- */
-const char* CThostFtdcMdApi::GetApiVersion()
-{
-    return "offline";
-}
+#include "astertick.h"
+#include "testmdapi.h"
 
 /**
  * @brief 从应用主线程处理事件并驱动下一阶段的离线 SDK 响应。
  */
-class MdReceiver final
+class MdReceiver
 {
 public:
     /**
@@ -313,19 +31,17 @@ public:
      */
     ~MdReceiver()
     {
-        m_api.disconnect();
+        m_api.stop();
         asterApp.unsubscribe(this);
     }
 
 public:
     /**
-     * @brief 在主线程提交登录，首次登录模拟通用错误，重连后模拟登录响应失败。
-     *
-     * @param event 前置连接成功通知。
+     * @brief 在主线程显式提交登录，首次登录模拟通用错误，重连后模拟登录响应失败。
      */
-    void onConnected(const AsterMdConnectedEvent& event)
+    void onConnected()
     {
-        if (!asterApp.isCurrentThread() || event.type() != Aster::EventType::MdConnected ||
+        if (!asterApp.isCurrentThread() ||
             m_api.state() != Aster::CtpState::Connected || m_api.login() ||
             m_api.state() != Aster::CtpState::LoggingIn || !m_api.login())
         {
@@ -350,33 +66,33 @@ public:
     /**
      * @brief 检查断开时的状态后模拟重连。
      *
-     * @param event 前置断开通知。
+     * @param reason 前置断开原因。
      */
-    void onDisconnected(const AsterMdDisconnectedEvent& event)
+    void onDisconnected(int reason)
     {
-        m_trace += event.reason() == 1 && !m_api.tradingDate().isValid() && !m_api.isConnected() ? 'D' : '!';
+        m_trace += reason == 1 && !m_api.tradingDate().isValid() && !m_api.isConnected() ? 'D' : '!';
         TestMdApi::instance().spi().OnFrontConnected();
     }
 
     /**
      * @brief 首次失败后重试，登录成功后提交订阅，重连失败后结束。
      *
-     * @param event 登录响应。
+     * @param error 登录结果。
      */
-    void onLogin(const AsterMdLoginEvent& event)
+    void onLogin(const AsterError& error)
     {
         TestMdApi& sdk = TestMdApi::instance();
-        if (event.hasError())
+        if (error.hasError())
         {
-            m_trace += event.error().code() == 7 && m_api.state() == Aster::CtpState::Connected ? 'F' : '!';
+            m_trace += error.code() == 7 && m_api.state() == Aster::CtpState::Connected ? 'F' : '!';
             if (sdk.requests().empty())
             {
                 retryLogin();
             }
             else
             {
-                m_api.disconnect();
-                m_api.disconnect();
+                m_api.stop();
+                m_api.stop();
                 asterApp.quit();
             }
             return;
@@ -400,49 +116,68 @@ public:
     /**
      * @brief 校验 SDK 传入的心跳间隔。
      *
-     * @param event 心跳警告。
+     * @param seconds 距上次接收数据的秒数。
      */
-    void onHeartbeat(const AsterMdHeartbeatEvent& event)
+    void onHeartbeat(int seconds)
     {
-        m_trace += event.seconds() == 15 ? 'H' : '!';
+        m_trace += seconds == 15 ? 'H' : '!';
     }
 
     /**
-     * @brief 验证四种订退响应共用一个订阅且保留操作类型。
+     * @brief 核对行情订阅响应。
      *
-     * @param event 订退响应。
+     * @param code 原生合约编码。
+     * @param error 操作结果。
+     * @param isLast 是否为最后一条响应。
      */
-    void onSubscribe(const AsterMdSubscribeEvent& event)
+    void onSubscribed(const std::string& code, const AsterError& error, bool isLast)
     {
-        const std::string& code = event.nativeInstrumentCode();
-        switch (event.type())
-        {
-        case Aster::EventType::MdSubscribed:
-            m_trace += code == "MA705" && event.isSuccessful() && !event.isLast() ? 'S' : '!';
-            break;
-        case Aster::EventType::MdUnsubscribed:
-            m_trace += code == "MA705" && event.isSuccessful() && event.isLast() ? 'T' : '!';
-            break;
-        case Aster::EventType::MdForQuoteSubscribed:
-            m_trace += code.empty() && event.error().code() == 7 && event.isLast() ? 'Q' : '!';
-            break;
-        case Aster::EventType::MdForQuoteUnsubscribed:
-            m_trace += code.empty() && event.error().code() == -1 && event.isLast() ? 'U' : '!';
-            break;
-        default:
-            m_trace += '!';
-            break;
-        }
+        m_trace += code == "MA705" && !error && !isLast ? 'S' : '!';
+    }
+
+    /**
+     * @brief 核对行情退订响应。
+     *
+     * @param code 原生合约编码。
+     * @param error 操作结果。
+     * @param isLast 是否为最后一条响应。
+     */
+    void onUnsubscribed(const std::string& code, const AsterError& error, bool isLast)
+    {
+        m_trace += code == "MA705" && !error && isLast ? 'T' : '!';
+    }
+
+    /**
+     * @brief 核对询价订阅响应。
+     *
+     * @param code 原生合约编码。
+     * @param error 操作结果。
+     * @param isLast 是否为最后一条响应。
+     */
+    void onForQuoteSubscribed(const std::string& code, const AsterError& error, bool isLast)
+    {
+        m_trace += code.empty() && error.code() == 7 && isLast ? 'Q' : '!';
+    }
+
+    /**
+     * @brief 核对询价退订响应。
+     *
+     * @param code 原生合约编码。
+     * @param error 操作结果。
+     * @param isLast 是否为最后一条响应。
+     */
+    void onForQuoteUnsubscribed(const std::string& code, const AsterError& error, bool isLast)
+    {
+        m_trace += code.empty() && error.code() == -1 && isLast ? 'U' : '!';
     }
 
     /**
      * @brief 检查工作线程退出后快照仍然有效。
      *
-     * @param event 行情快照通知。
+     * @param tick 原始行情快照。
      */
-    void onTick(const AsterTickEvent& event)
+    void onTick(const AsterTick& tick)
     {
-        const AsterTick& tick = event.tick();
         const bool valid = asterApp.isCurrentThread() &&
             tick.nativeInstrumentCode() == "MA705" && tick.instrumentCode().empty() &&
             tick.tradingDate() == AsterDate(2027, 1, 5) && tick.dateTime().date() == AsterDate(2027, 1, 4) &&
@@ -454,26 +189,28 @@ public:
     /**
      * @brief 检查询价通知的原生合约编码。
      *
-     * @param event 询价通知。
+     * @param code 询价原生合约编码。
      */
-    void onQuote(const AsterMdQuoteEvent& event)
+    void onQuote(const std::string& code)
     {
-        m_trace += event.nativeInstrumentCode() == "MA705" ? 'P' : '!';
+        m_trace += code == "MA705" ? 'P' : '!';
     }
 
     /**
      * @brief 检查通用错误保留请求上下文，缺失行情和询价数据使用本地错误。
      *
-     * @param event 异步错误。
+     * @param error 异步错误。
+     * @param requestId 请求编号。
+     * @param isLast 是否为最后一条响应。
      */
-    void onError(const AsterMdErrorEvent& event)
+    void onError(const AsterError& error, int requestId, bool isLast)
     {
-        if (event.requestId() == 0)
+        if (requestId == 0)
         {
-            m_trace += event.isLast() && event.error().code() == -1 ? 'N' : '!';
+            m_trace += isLast && error.code() == -1 ? 'N' : '!';
             return;
         }
-        m_trace += event.requestId() == 88 && !event.isLast() && event.error().code() == 7 ? 'E' : '!';
+        m_trace += requestId == 88 && !isLast && error.code() == 7 ? 'E' : '!';
     }
 
 public:
@@ -484,27 +221,30 @@ public:
      *
      * @return 通知顺序和释放状态均正确返回 true。
      */
-    bool run(const std::string& address)
+    bool run(const AsterCtpAddress& address)
     {
-        if (!asterApp.subscribe(this, &MdReceiver::onConnected) ||
-            !asterApp.subscribe(this, &MdReceiver::onDisconnected) ||
-            !asterApp.subscribe(this, &MdReceiver::onLogin) ||
-            !asterApp.subscribe(this, &MdReceiver::onHeartbeat) ||
-            !asterApp.subscribe(this, &MdReceiver::onSubscribe) ||
-            !asterApp.subscribe(this, &MdReceiver::onTick) ||
-            !asterApp.subscribe(this, &MdReceiver::onQuote) ||
-            !asterApp.subscribe(this, &MdReceiver::onError))
+        if (!asterApp.subscribe(AsterEvent::MdConnected, this, &MdReceiver::onConnected) ||
+            !asterApp.subscribe(AsterEvent::MdDisconnected, this, &MdReceiver::onDisconnected) ||
+            !asterApp.subscribe(AsterEvent::MdLoginFinished, this, &MdReceiver::onLogin) ||
+            !asterApp.subscribe(AsterEvent::MdHeartbeatWarning, this, &MdReceiver::onHeartbeat) ||
+            !asterApp.subscribe(AsterEvent::MdSubscribed, this, &MdReceiver::onSubscribed) ||
+            !asterApp.subscribe(AsterEvent::MdUnsubscribed, this, &MdReceiver::onUnsubscribed) ||
+            !asterApp.subscribe(AsterEvent::MdForQuoteSubscribed, this, &MdReceiver::onForQuoteSubscribed) ||
+            !asterApp.subscribe(AsterEvent::MdForQuoteUnsubscribed, this, &MdReceiver::onForQuoteUnsubscribed) ||
+            !asterApp.subscribe(AsterEvent::MdTickReceived, this, &MdReceiver::onTick) ||
+            !asterApp.subscribe(AsterEvent::MdForQuoteReceived, this, &MdReceiver::onQuote) ||
+            !asterApp.subscribe(AsterEvent::MdError, this, &MdReceiver::onError))
         {
             return false;
         }
 
-        if (m_api.connect(address) || !m_api.connect(address) || m_api.state() != Aster::CtpState::Connecting)
+        if (m_api.start(address) || !m_api.start(address) || m_api.state() != Aster::CtpState::Connecting)
         {
             return false;
         }
         TestMdApi& sdk = TestMdApi::instance();
         sdk.spi().OnFrontConnected();
-        if (!m_trace.empty() || m_api.state() != Aster::CtpState::Connected)
+        if (!m_trace.empty() || m_api.state() != Aster::CtpState::Connecting)
         {
             return false;
         }
@@ -600,17 +340,17 @@ private:
 int main(int argc, char* argv[])
 {
     AsterApplication app(argc, argv);
-    const std::string address("tcp://localhost:1234");
+    const AsterCtpAddress address("tcp://localhost:1234");
     TestMdApi& sdk = TestMdApi::instance();
     {
         AsterMdApi session;
-        if (session.connect(address))
+        if (session.start(address))
         {
             return 7;
         }
         sdk.spi().OnFrontConnected();
         sdk.spi().OnHeartBeatWarning(1);
-        if (session.state() != Aster::CtpState::Connected || sdk.released())
+        if (session.state() != Aster::CtpState::Connecting || sdk.released())
         {
             return 8;
         }

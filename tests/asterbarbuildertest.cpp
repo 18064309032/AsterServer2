@@ -28,7 +28,7 @@ int main()
     tick.setOpenInterest(1200);
 
     AsterBarBuilder builder;
-    if (builder.isValid() || !builder.isEmpty() || builder.finish() ||
+    if (builder.status() != Aster::BarStatus::Ignored || builder.isValid() || !builder.isEmpty() || builder.finish() ||
         builder.update(tick) != Aster::BarStatus::Rejected || builder.setInterval(AsterInterval::days(0)) ||
         builder.setInterval(AsterInterval::hours(25)) || builder.setInstrumentCode("MA 2705") ||
         !builder.setInterval(minute) || !builder.isValid() || builder.hasCompletedBar())
@@ -36,13 +36,15 @@ int main()
         std::cerr << "初始状态或参数校验错误\n";
         return 1;
     }
-    if (builder.update(tick) != Aster::BarStatus::Started || builder.instrumentCode() != "MA2705" ||
+    if (builder.update(tick) != Aster::BarStatus::Started || builder.status() != Aster::BarStatus::Started ||
+        builder.instrumentCode() != "MA2705" ||
         builder.startTime() != start || builder.endTime() != start.addSecs(60) ||
         !builder.contains(start) || builder.contains(start.addSecs(60)) ||
         !builder.currentBar().isValid() || builder.currentBar().isCompleted() ||
         builder.currentBar().volume() != 0 || builder.currentBar().turnover() != 0 ||
         !std::isnan(builder.currentBar().previousClosePrice()) ||
-        builder.update(tick) != Aster::BarStatus::Ignored || builder.setInterval(AsterInterval::hours(1)) ||
+        builder.update(tick) != Aster::BarStatus::Ignored || builder.status() != Aster::BarStatus::Ignored ||
+        builder.setInterval(AsterInterval::hours(1)) ||
         builder.setInstrumentCode("MA2709") || builder.setPreviousTick(tick))
     {
         std::cerr << "自动绑定、日内对齐或首笔基准错误\n";
@@ -51,7 +53,7 @@ int main()
 
     AsterTick invalid = tick;
     invalid.setInstrumentCode("MA2709");
-    if (builder.update(invalid) != Aster::BarStatus::Rejected)
+    if (builder.update(invalid) != Aster::BarStatus::Rejected || builder.status() != Aster::BarStatus::Rejected)
     {
         std::cerr << "接受了其他合约的行情\n";
         return 1;
@@ -81,7 +83,7 @@ int main()
     tick.setLastPrice(3505);
     tick.setVolume(120);
     tick.setTurnover(4200000);
-    if (builder.update(tick) != Aster::BarStatus::Updated)
+    if (builder.update(tick) != Aster::BarStatus::Updated || builder.status() != Aster::BarStatus::Updated)
     {
         std::cerr << "同一毫秒内的新成交被忽略\n";
         return 1;
@@ -102,7 +104,8 @@ int main()
     tick.setVolume(200);
     tick.setTurnover(7000000);
     tick.setOpenInterest(1320);
-    if (builder.update(tick) != Aster::BarStatus::Completed)
+    if (builder.update(tick) != Aster::BarStatus::Completed || builder.status() != Aster::BarStatus::Completed ||
+        !builder.hasCompletedBar() || !builder.hasCurrentBar())
     {
         std::cerr << "边界行情未完成上一根 K 线\n";
         return 1;
@@ -120,7 +123,9 @@ int main()
         return 1;
     }
     if (builder.finish(AsterDateTime()) || builder.finish(start.addSecs(119)) ||
-        !builder.finish(start.addSecs(120)) || builder.finish() || builder.hasCurrentBar() ||
+        builder.status() != Aster::BarStatus::Ignored || !builder.finish(start.addSecs(120)) ||
+        builder.status() != Aster::BarStatus::Completed || builder.hasCurrentBar() || !builder.hasCompletedBar() ||
+        builder.finish() || builder.status() != Aster::BarStatus::Ignored ||
         builder.hasCompletedBar() || !builder.hasLastBar() || !builder.currentBar().isEmpty())
     {
         std::cerr << "按时结束或重复结束错误\n";
@@ -145,6 +150,11 @@ int main()
     }
 
     builder.reset();
+    if (builder.status() != Aster::BarStatus::Ignored)
+    {
+        std::cerr << "重置后仍保留上一次合成状态\n";
+        return 1;
+    }
     if (!builder.isEmpty() || !builder.isValid() || builder.hasCompletedBar() ||
         builder.interval() != minute || builder.instrumentCode() != "MA2705" ||
         !builder.setInterval(AsterInterval::seconds(5)) || !builder.setPreviousTick(tick))
@@ -360,21 +370,28 @@ int main()
         }
         const Aster::BarStatus expected = i == 0 ? Aster::BarStatus::Started :
                                          (i == 4 ? Aster::BarStatus::Completed : Aster::BarStatus::Updated);
-        if (layered.update(base.completedBar()) != expected)
+        if (layered.update(base.completedBar()) != expected || layered.status() != expected)
         {
             std::cerr << "分钟线合成状态错误\n";
             return 1;
         }
     }
+    base.clearCompletedBar();
+    if (base.status() != Aster::BarStatus::Ignored || !base.completedBar().isEmpty() || !base.hasLastBar())
+    {
+        std::cerr << "清除完成状态后最近完成线丢失或状态残留\n";
+        return 1;
+    }
     direct.finish();
     const AsterBar a = direct.completedBar();
     const AsterBar b = layered.completedBar();
-    if (!b.isCompleted() || b.startTime() != a.startTime() || b.endTime() != a.endTime() ||
+    if (layered.hasCurrentBar() || !b.isCompleted() || b.startTime() != a.startTime() || b.endTime() != a.endTime() ||
         b.openPrice() != a.openPrice() || b.highPrice() != a.highPrice() || b.lowPrice() != a.lowPrice() ||
         b.closePrice() != a.closePrice() || b.volume() != 5 || b.volume() != a.volume() ||
         b.turnover() != a.turnover() || b.openInterest() != a.openInterest() || layered.hasPreviousTick() ||
         layered.isEmpty() || layered.tradingDate() != date || layered.setInterval(minute) ||
         layered.update(base.lastBar()) != Aster::BarStatus::Ignored || layered.hasCompletedBar() ||
+        layered.status() != Aster::BarStatus::Ignored ||
         layered.update(tick) != Aster::BarStatus::Rejected || direct.update(base.lastBar()) != Aster::BarStatus::Rejected)
     {
         std::cerr << "直接与分层合成不一致，或重复和混用输入处理错误\n";

@@ -1,8 +1,10 @@
-# AsterCtpEngine 柜台引擎设计稿
+# 历史设计稿（已停用）
+
+原合并方案已拆分为 [AsterMdApi](AsterMdApi.md) 和[AsterTdApi](AsterEvent.md)。下文仅保留旧方案供核对交易需求。
 
 [架构设计](架构设计.md) · [产品需求](需求文档.md)
 
-**状态：待审阅，未实施。** 本稿回调签名和流程沿用旧事件类。行情通知迁移以[事件设计](AsterEvent.md)为准，交易请求接口仍待定。 下列签名覆盖目标接口。第一阶段只接入已有 AsterMdApi。交易端 AsterTdApi、交易会话状态、请求与结果事件尚未实现，相关声明为第二阶段提案。第一阶段不提供空实现。
+合并引擎方案已停用。现行交易接口见 [AsterTdApi](../src/astertdapi.h)，事件见[事件设计](AsterEvent.md)。
 
 ## 1　典型调用与职责
 

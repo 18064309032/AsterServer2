@@ -298,6 +298,10 @@ public:
      */
     static std::vector<std::string> availableTimeZoneIds();
 
+public:
+    static constexpr int MinUtcOffsetSecs = -16 * 3600; ///< 固定偏移下限（秒）。
+    static constexpr int MaxUtcOffsetSecs = 16 * 3600; ///< 固定偏移上限（秒）。
+
 private:
     /**
      * @brief 解析已经确认以 UTC+ 或 UTC- 开始的偏移标识。
@@ -307,10 +311,6 @@ private:
      * @return 有符号偏移秒数，非法时返回 m_invalidOffset。
      */
     static int parseOffset(std::string_view ianaId) noexcept;
-
-public:
-    static constexpr int MinUtcOffsetSecs = -16 * 3600; ///< 固定偏移下限（秒）。
-    static constexpr int MaxUtcOffsetSecs = 16 * 3600; ///< 固定偏移上限（秒）。
 
 private:
     static constexpr int m_invalidOffset = MinUtcOffsetSecs - 1; ///< 无效或未使用固定偏移。

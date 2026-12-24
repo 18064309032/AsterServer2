@@ -1,27 +1,8 @@
-#include <functional>
 #include <iostream>
-#include <thread>
+#include <utility>
 #include <vector>
 
 #include "astermarket.h"
-
-/**
- * @brief 写入时间与成交量一一对应的行情，用于检查并发快照的一致性。
- *
- * @param market 已注册合约的市场。
- * @param tick 线程独立持有的初始快照。
- * @param offset 奇偶时间偏移。
- */
-static void publishTicks(AsterMarket& market, AsterTick tick, int offset)
-{
-    const AsterDateTime start = tick.dateTime();
-    for (int index = offset; index < 200; index += 2)
-    {
-        tick.setDateTime(start.addMSecs(index));
-        tick.setVolume(index);
-        market.updateTick(tick);
-    }
-}
 
 /**
  * @brief 验证资料依赖、分组查询、原生编码变更和清理行为。
@@ -333,6 +314,7 @@ int main()
         std::cerr << "删除后无法重新注册\n";
         return 1;
     }
+    const AsterMarket copied(market);
     market.clear();
     if (!market.isEmpty() || market.containsBar("MA2705", five) || market.tickCount() || !market.tick("MA2705").isEmpty() || market.exchangeCount() || market.productCount() || market.instrumentCount() ||
         market.containsTradingCalendar("CZCE") || !market.addExchange(exchange) ||
@@ -341,24 +323,24 @@ int main()
         std::cerr << "清空后仍存在资料或残留索引\n";
         return 1;
     }
-    bool consistent = true;
+    if (!copied.instrumentByNativeCode("MA2705") || !copied.containsTradingCalendar("CZCE") ||
+        copied.tick("MA2705").lastPrice() != first.lastPrice() ||
+        copied.bar("MA2705", five).closePrice() != initial.closePrice())
     {
-        std::jthread even(publishTicks, std::ref(market), first, 0);
-        std::jthread odd(publishTicks, std::ref(market), first, 1);
-        for (int index = 0; index < 200; ++index)
-        {
-            const AsterTick snapshot = market.tick("MA2705");
-            if (snapshot.isValid() && snapshot.dateTime() != time.addMSecs(snapshot.volume()))
-            {
-                consistent = false;
-                break;
-            }
-        }
+        std::cerr << "清空原市场影响了副本的基础资料或行情快照\n";
+        return 1;
     }
-    const AsterTick latest = market.tick("MA2705");
-    if (!consistent || !latest.isValid() || latest.volume() != 199 || latest.dateTime() != time.addMSecs(199))
+
+    market = copied;
+    AsterMarket moved(std::move(market));
+    AsterTick newer(first);
+    newer.setDateTime(time.addMSecs(1));
+    newer.setLastPrice(2502.0);
+    if (!moved.updateTick(newer) || moved.updateTick(first) ||
+        moved.tick("MA2705").lastPrice() != 2502.0 || copied.tick("MA2705").lastPrice() != first.lastPrice() ||
+        !moved.containsBar("MA2705", five) || !moved.instrumentByNativeCode("MA2705"))
     {
-        std::cerr << "并发读写的快照不一致或最新行情被覆盖\n";
+        std::cerr << "市场赋值或移动后行情更新、快照隔离或索引异常\n";
         return 1;
     }
     return 0;

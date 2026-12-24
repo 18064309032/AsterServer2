@@ -226,7 +226,7 @@ public:
     bool hasPreviousTick() const noexcept;
 
     /**
-     * @brief 刷新本次完成集合并同步推进所有周期。
+     * @brief 同步推进所有周期，单个周期的本次结果通过对应构建器的 status() 查询。
      *
      * @param tick 包含有效最新价的行情快照。
      *
@@ -494,7 +494,14 @@ private:
     Aster::BarStatus dispatch(const Input& input);
 
     /**
-     * @brief 统一结束目标周期并清除其他周期上次的完成标记。
+     * @brief 整组拒绝输入时清除各周期的旧结果，保留已有合成进度。
+     *
+     * @return 固定返回 Rejected。
+     */
+    Aster::BarStatus rejectUpdate() noexcept;
+
+    /**
+     * @brief 统一结束目标周期，未参与的周期标为 Ignored。
      *
      * @param target 指定周期，空指针表示全部周期。
      * @param deadline 到期判断时刻，空指针表示强制完成。

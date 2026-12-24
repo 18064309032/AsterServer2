@@ -268,7 +268,7 @@ Aster::BarStatus AsterBarBuilderGroup::update(const AsterTick& tick)
 {
     if (!isValid())
     {
-        return Aster::BarStatus::Rejected;
+        return rejectUpdate();
     }
 
     return dispatch(tick);
@@ -278,7 +278,7 @@ Aster::BarStatus AsterBarBuilderGroup::update(const AsterBar& bar)
 {
     if (!isValid())
     {
-        return Aster::BarStatus::Rejected;
+        return rejectUpdate();
     }
     return dispatch(bar);
 }
@@ -287,10 +287,9 @@ template<typename Input>
 Aster::BarStatus AsterBarBuilderGroup::dispatch(const Input& input)
 {
     bool crossing = !std::is_same_v<Input, AsterTick> || tradingDate() != input.tradingDate();
-    for (AsterBarBuilder& item : m_builders)
+    if constexpr (std::is_same_v<Input, AsterTick>)
     {
-        item.clearCompletedBar();
-        if constexpr (std::is_same_v<Input, AsterTick>)
+        for (const AsterBarBuilder& item : m_builders)
         {
             crossing = crossing || !item.contains(input.dateTime()) ||
                        (item.interval().isCalendar() && item.interval() != AsterInterval::days(1));
@@ -300,28 +299,32 @@ Aster::BarStatus AsterBarBuilderGroup::dispatch(const Input& input)
     {
         if (hasPreviousTick() || !input.isValid() || !input.isCompleted() || input.instrumentCode() != m_instrumentCode)
         {
-            return Aster::BarStatus::Rejected;
+            return rejectUpdate();
         }
         if (!m_previousBar.instrumentCode().empty())
         {
             if (input.interval() != m_previousBar.interval() || input.tradingDate() < m_previousBar.tradingDate())
             {
-                return Aster::BarStatus::Rejected;
+                return rejectUpdate();
             }
             if (input.startTime() == m_previousBar.startTime() && input.endTime() == m_previousBar.endTime() &&
                 input.tradingDate() == m_previousBar.tradingDate())
             {
+                for (AsterBarBuilder& item : m_builders)
+                {
+                    item.m_status = Aster::BarStatus::Ignored;
+                }
                 return Aster::BarStatus::Ignored;
             }
             if (input.startTime() < m_previousBar.endTime())
             {
-                return Aster::BarStatus::Rejected;
+                return rejectUpdate();
             }
         }
     }
     else if (!m_previousBar.instrumentCode().empty())
     {
-        return Aster::BarStatus::Rejected;
+        return rejectUpdate();
     }
 
     // 跨边界时先试算，所有周期均接受后再原位提交，保持借用指针有效。
@@ -337,7 +340,7 @@ Aster::BarStatus AsterBarBuilderGroup::dispatch(const Input& input)
         const Aster::BarStatus change = item.update(input);
         if (change == Aster::BarStatus::Rejected)
         {
-            return change;
+            return rejectUpdate();
         }
         if (change == Aster::BarStatus::Completed ||
             (change == Aster::BarStatus::Started && status != Aster::BarStatus::Completed) ||
@@ -578,6 +581,15 @@ void AsterBarBuilderGroup::clear()
     m_tradingCalendar = AsterTradingCalendar();
 }
 
+Aster::BarStatus AsterBarBuilderGroup::rejectUpdate() noexcept
+{
+    for (AsterBarBuilder& item : m_builders)
+    {
+        item.m_status = Aster::BarStatus::Rejected;
+    }
+    return Aster::BarStatus::Rejected;
+}
+
 bool AsterBarBuilderGroup::finishBars(const AsterInterval* target, const AsterDateTime* deadline)
 {
     bool finished = false;
@@ -585,7 +597,7 @@ bool AsterBarBuilderGroup::finishBars(const AsterInterval* target, const AsterDa
     {
         if (target && item.interval() != *target)
         {
-            item.clearCompletedBar();
+            item.m_status = Aster::BarStatus::Ignored;
             continue;
         }
         if (deadline ? item.finish(*deadline) : item.finish())

@@ -8,18 +8,20 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <tuple>
 #include <type_traits>
-#include <typeindex>
 #include <unordered_map>
 #include <utility>
 #include <vector>
 
 #include "astererror.h"
+#include "asterevent.h"
+#include "astereventkey.h"
 
 /**
  * @brief 进程唯一的应用入口。请在主线程构造，停止各工作线程后再析构。
  */
-class AsterApplication final
+class AsterApplication
 {
 public:
     /**
@@ -114,14 +116,16 @@ public:
     /**
      * @brief 在主线程订阅事件。同一对象每种事件只允许登记一个方法。
      *
+     * @param event 静态事件标识，回调参数须按值或常量左值引用逐项匹配。
      * @param object 借用的接收对象，须在销毁前于主线程退订。
      * @param method 接收只读事件的成员函数。
      *
      * @return 新增成功返回真，重复登记、参数为空或正在退出时返回假。
      */
-    template<typename T, typename Event>
-    requires (!std::is_pointer_v<Event> && !std::is_member_pointer_v<Event> && !std::is_array_v<Event>)
-    bool subscribe(T* object, void (T::*method)(const Event&))
+    template<typename... Args, typename T, typename... Params>
+    requires (sizeof...(Args) == sizeof...(Params) &&
+              ((std::is_same_v<Params, Args> || std::is_same_v<Params, const Args&>) && ...))
+    bool subscribe(const AsterEventKey<Args...>& event, T* object, void (T::*method)(Params...))
     {
         checkSubscriptionThread();
         if (!object || !method || m_stopping->load())
@@ -131,34 +135,32 @@ public:
 
         std::lock_guard<std::mutex> lock(m_subscriptionMutex);
         std::unordered_map<const void*, std::shared_ptr<std::function<void(const void*)>>>& subscriptions =
-            m_subscriptions[typeid(Event)];
+            m_subscriptions[&event];
         if (subscriptions.contains(object))
         {
             return false;
         }
 
         subscriptions.emplace(object,
-            std::make_shared<std::function<void(const void*)>>(std::bind_front(&deliver<T, Event>, object, method)));
+            std::make_shared<std::function<void(const void*)>>(std::bind_front(&deliver<T, Params...>, object, method)));
         return true;
     }
 
     /**
      * @brief 在主线程取消指定事件，已进入的回调可以执行完毕。
      *
+     * @param event 需要取消的事件标识。
      * @param object 订阅时的接收对象。
      *
      * @return 存在并取消时返回真。
      */
-    template<typename Event, typename T>
-    bool unsubscribe(T* object)
+    template<typename... Args, typename T>
+    bool unsubscribe(const AsterEventKey<Args...>& event, T* object)
     {
         checkSubscriptionThread();
         std::lock_guard<std::mutex> lock(m_subscriptionMutex);
-        if (!m_subscriptions.contains(typeid(Event)))
-        {
-            return false;
-        }
-        return m_subscriptions.at(typeid(Event)).erase(object) != 0;
+        const decltype(m_subscriptions)::iterator it = m_subscriptions.find(&event);
+        return it != m_subscriptions.end() && it->second.erase(object) != 0;
     }
 
     /**
@@ -173,23 +175,47 @@ public:
     /**
      * @brief 跨线程异步广播给投递时已登记且轮到时仍有效的接收者，接收顺序未指定。
      *
-     * @param event 左值复制、右值移动。事件内借用的数据须保持有效，回调返回后不能保留事件引用。
+     * @param event 静态事件标识。
+     * @param values 与标识逐项匹配的参数，左值复制、右值移动，回调结束后不得保留引用。
      */
-    template<typename Event>
-    requires (!std::is_pointer_v<std::remove_cvref_t<Event>> &&
-              !std::is_member_pointer_v<std::remove_cvref_t<Event>> &&
-              !std::is_array_v<std::remove_cvref_t<Event>>)
-    void post(Event&& event)
+    template<typename... Args, typename... Values>
+    requires (std::is_same_v<std::tuple<Args...>, std::tuple<std::remove_cvref_t<Values>...>>)
+    void post(const AsterEventKey<Args...>& event, Values&&... values)
     {
-        std::vector<std::weak_ptr<std::function<void(const void*)>>> receivers =
-            subscribers(typeid(std::remove_cvref_t<Event>));
+        std::vector<std::weak_ptr<std::function<void(const void*)>>> receivers = subscribers(&event);
         if (receivers.empty())
         {
             return;
         }
 
         enqueue(std::bind_front(&AsterApplication::dispatch, std::move(receivers),
-            std::make_shared<const std::remove_cvref_t<Event>>(std::forward<Event>(event))));
+            std::make_shared<const std::tuple<Args...>>(std::forward<Values>(values)...)));
+    }
+
+    /**
+     * @brief 跨线程投递一次会话任务。会话由主线程独占，销毁后跳过尚未开始的任务。
+     *
+     * @param session 本次会话的弱引用，调用方必须在主线程结束会话。
+     * @param task 按值保存的操作，不得持有会话的强引用。
+     */
+    void post(std::weak_ptr<const void> session, std::function<void()> task);
+
+    /**
+     * @brief 在主线程立即广播已处理的结果，返回前完成本轮通知。
+     *
+     * @param event 静态事件标识。
+     * @param values 与事件类型一致的自有参数，引用仅在通知期间有效。
+     */
+    template<typename... Args, typename... Values>
+    requires (std::is_same_v<std::tuple<Args...>, std::tuple<std::remove_cvref_t<Values>...>>)
+    void publish(const AsterEventKey<Args...>& event, Values&&... values)
+    {
+        checkSubscriptionThread();
+        const std::vector<std::weak_ptr<std::function<void(const void*)>>> receivers = subscribers(&event);
+        if (!receivers.empty())
+        {
+            dispatch(receivers, std::make_shared<const std::tuple<Args...>>(std::forward<Values>(values)...));
+        }
     }
 
     /**
@@ -233,6 +259,14 @@ public:
      */
     void cancelTimer(std::uint64_t id);
 
+public:
+    /**
+     * @brief 访问 main 中构造的应用，未构造或已经析构时抛出逻辑错误。
+     *
+     * @return 进程唯一实例。
+     */
+    static AsterApplication& instance();
+
 private:
     /**
      * @brief 检查当前线程及配置阶段，违反约定时抛出逻辑错误。
@@ -240,18 +274,18 @@ private:
     void checkConfiguration() const;
 
     /**
-     * @brief 从其他线程修改订阅时抛出逻辑错误。
+     * @brief 从其他线程修改订阅或同步发布事件时抛出逻辑错误。
      */
     void checkSubscriptionThread() const;
 
     /**
      * @brief 取得当前订阅的弱引用，在调用接收者前释放锁。
      *
-     * @param type 事件的静态类型。
+     * @param key 静态事件标识的地址。
      *
      * @return 退订后自动失效的回调快照。
      */
-    std::vector<std::weak_ptr<std::function<void(const void*)>>> subscribers(std::type_index type) const;
+    std::vector<std::weak_ptr<std::function<void(const void*)>>> subscribers(const void* key) const;
 
     /**
      * @brief 提交到主循环，退出后丢弃任务。
@@ -278,26 +312,20 @@ private:
      */
     void shutdown(int code);
 
-public:
-    /**
-     * @brief 访问 main 中构造的应用，未构造或已经析构时抛出逻辑错误。
-     *
-     * @return 进程唯一实例。
-     */
-    static AsterApplication& instance();
-
 private:
     /**
-     * @brief 恢复订阅时的事件类型并调用成员函数。
+     * @brief 展开投递时保存的只读参数并调用成员函数。
      *
      * @param object 接收者。
      * @param method 订阅方法。
      * @param event 本次通知期间有效的事件。
      */
-    template<typename T, typename Event>
-    static void deliver(T* object, void (T::*method)(const Event&), const void* event)
+    template<typename T, typename... Params>
+    static void deliver(T* object, void (T::*method)(Params...), const void* event)
     {
-        (object->*method)(*static_cast<const Event*>(event));
+        const std::tuple<std::remove_cvref_t<Params>...>* values =
+            static_cast<const std::tuple<std::remove_cvref_t<Params>...>*>(event);
+        std::apply(std::bind_front(method, object), *values);
     }
 
     /**
@@ -308,6 +336,14 @@ private:
      */
     static void dispatch(const std::vector<std::weak_ptr<std::function<void(const void*)>>>& receivers,
                          const std::shared_ptr<const void>& event);
+
+    /**
+     * @brief 仅在所属会话仍有效时进入任务，避免延长会话寿命。
+     *
+     * @param session 投递时的会话标识。
+     * @param task 主循环执行的操作。
+     */
+    static void executeSession(const std::weak_ptr<const void>& session, const std::function<void()>& task);
 
     /**
      * @brief 丢弃原实例退出后残留的任务，隔离业务回调异常。
@@ -332,8 +368,8 @@ private:
     int m_exitCode; ///< 仅主线程读写的退出码。
 
     mutable std::mutex m_subscriptionMutex; ///< 保护投递线程读取订阅表。
-    std::unordered_map<std::type_index,
-        std::unordered_map<const void*, std::shared_ptr<std::function<void(const void*)>>>> m_subscriptions; ///< 按事件类型和接收地址登记。
+    std::unordered_map<const void*,
+        std::unordered_map<const void*, std::shared_ptr<std::function<void(const void*)>>>> m_subscriptions; ///< 按事件标识和接收地址登记。
 };
 
 #define asterApp AsterApplication::instance()

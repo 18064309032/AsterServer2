@@ -12,7 +12,7 @@ endfunction()
 add_aster_test(AsterError)
 
 add_executable(AsterEventTest astereventtest.cpp)
-target_link_libraries(AsterEventTest PRIVATE AsterEvents)
+target_include_directories(AsterEventTest PRIVATE "${PROJECT_SOURCE_DIR}/src")
 if(MSVC)
     target_compile_options(AsterEventTest PRIVATE /W4 /utf-8 /permissive-)
 endif()
@@ -28,7 +28,8 @@ add_custom_command(TARGET AsterApplicationTest POST_BUILD
     VERBATIM)
 
 add_executable(AsterMarketEventTest astermarketeventtest.cpp)
-target_link_libraries(AsterMarketEventTest PRIVATE AsterApplication AsterEvents)
+target_include_directories(AsterMarketEventTest PRIVATE "${PROJECT_SOURCE_DIR}/src")
+target_link_libraries(AsterMarketEventTest PRIVATE AsterBar AsterInterval AsterApplication AsterError AsterTick AsterPriceLevel AsterDateTime AsterTimeZone AsterTime AsterDate)
 if(MSVC)
     target_compile_options(AsterMarketEventTest PRIVATE /W4 /utf-8 /permissive-)
 endif()
@@ -46,24 +47,31 @@ add_dependencies(AsterApplicationEventTest AsterApplicationTest)
 add_test(NAME AsterApplicationEvent COMMAND AsterApplicationEventTest)
 set_tests_properties(AsterApplicationEvent PROPERTIES TIMEOUT 10)
 
-add_aster_test(AsterMdApi AsterApplication AsterEvents)
+add_aster_test(AsterMdApi AsterMulticastInstrument AsterCtpAddress AsterApplication AsterError AsterTick AsterPriceLevel AsterDateTime AsterTimeZone AsterTime AsterDate)
 add_dependencies(AsterMdApiTest AsterApplicationTest)
 add_custom_command(TARGET AsterMdApiTest POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         $<TARGET_FILE:CTP::thostmduserapi_se> $<TARGET_FILE_DIR:AsterMdApiTest>
     VERBATIM)
 
-# 回调测试复用生产对象文件，仅在此目标中由测试提供 SDK 工厂。
-add_executable(AsterMdApiCallbackTest astermdapicallbacktest.cpp $<TARGET_OBJECTS:AsterMdApi>)
-target_include_directories(AsterMdApiCallbackTest PRIVATE "${PROJECT_SOURCE_DIR}/src")
-target_include_directories(AsterMdApiCallbackTest SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/thirdparty/ctp")
-target_link_libraries(AsterMdApiCallbackTest PRIVATE AsterApplication AsterEvents)
-add_dependencies(AsterMdApiCallbackTest AsterApplicationTest)
-if(MSVC)
-    target_compile_options(AsterMdApiCallbackTest PRIVATE /W4 /utf-8 /permissive- /wd4828 /external:W0)
-endif()
+# 离线测试复用生产对象文件，由测试提供行情 SDK 工厂，不链接真实行情库。
+add_executable(AsterMdApiCallbackTest astermdapicallbacktest.cpp testmdapi.h testmdapi.cpp
+    $<TARGET_OBJECTS:AsterMdApi>)
+add_executable(AsterMdApiSessionTest astermdapisessiontest.cpp testmdapi.h testmdapi.cpp
+    $<TARGET_OBJECTS:AsterMdApi>)
+foreach(target IN ITEMS AsterMdApiCallbackTest AsterMdApiSessionTest)
+    target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/src")
+    target_include_directories(${target} SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/thirdparty/ctp")
+    target_link_libraries(${target} PRIVATE AsterMulticastInstrument AsterCtpAddress AsterApplication AsterError AsterTick AsterPriceLevel
+        AsterDateTime AsterTimeZone AsterTime AsterDate)
+    add_dependencies(${target} AsterApplicationTest)
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /W4 /utf-8 /permissive- /wd4828 /external:W0)
+    endif()
+endforeach()
 add_test(NAME AsterMdApiCallback COMMAND AsterMdApiCallbackTest)
-set_tests_properties(AsterMdApiCallback PROPERTIES TIMEOUT 10)
+add_test(NAME AsterMdApiSession COMMAND AsterMdApiSessionTest)
+set_tests_properties(AsterMdApiCallback AsterMdApiSession PROPERTIES TIMEOUT 10)
 
 add_aster_test(AsterTime)
 add_aster_test(AsterDateTime AsterTimeZone AsterTime AsterDate)
@@ -103,3 +111,17 @@ add_aster_test(AsterBarBuilder AsterBar AsterTick AsterPriceLevel AsterInstrumen
     AsterTradingCalendar AsterTradingDay AsterTradingHours AsterTimeRange AsterDate)
 add_aster_test(AsterBarBuilderGroup AsterBarBuilder AsterBar AsterTick AsterPriceLevel AsterInstrument AsterInterval AsterDateTime AsterTimeZone AsterTime
     AsterTradingCalendar AsterTradingDay AsterTradingHours AsterTimeRange AsterDate)
+
+add_executable(AsterMarketEngineTest astermarketenginetest.cpp testmdapi.h testmdapi.cpp
+    $<TARGET_OBJECTS:AsterMarketEngine> $<TARGET_OBJECTS:AsterMdApi>)
+target_include_directories(AsterMarketEngineTest PRIVATE "${PROJECT_SOURCE_DIR}/src")
+target_include_directories(AsterMarketEngineTest SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/thirdparty/ctp")
+target_link_libraries(AsterMarketEngineTest PRIVATE AsterCtpAddress AsterMulticastInstrument AsterApplication AsterError AsterMarket AsterBarBuilderGroup AsterBarBuilder
+    AsterBar AsterInterval AsterTick AsterPriceLevel AsterExchange AsterProduct AsterInstrument AsterTradingCalendar
+    AsterTradingDay AsterTradingHours AsterTimeRange AsterTimeZone AsterDateTime AsterTime AsterDate)
+add_dependencies(AsterMarketEngineTest AsterApplicationTest)
+if(MSVC)
+    target_compile_options(AsterMarketEngineTest PRIVATE /W4 /utf-8 /permissive- /wd4828 /external:W0)
+endif()
+add_test(NAME AsterMarketEngine COMMAND AsterMarketEngineTest)
+set_tests_properties(AsterMarketEngine PROPERTIES TIMEOUT 10)

@@ -10,7 +10,7 @@
 /**
  * @brief 在真实主循环中检查任务顺序和定时调度。
  */
-class ApplicationProbe final
+class ApplicationProbe
 {
 public:
     /**
@@ -29,9 +29,9 @@ public:
      *
      * @param quit 是否直接请求正常退出。
      */
-    void onStart(const bool& quit)
+    void onStart(int quit)
     {
-        if (quit)
+        if (quit != 0)
         {
             asterApp.quit();
             return;
@@ -62,7 +62,7 @@ public:
 
         std::thread worker(&ApplicationProbe::produce, this);
         worker.join();
-        asterApp.post(std::string("C"));
+        asterApp.post(AsterEvent::MdForQuoteReceived, std::string("C"));
         if (m_trace != "A")
         {
             asterApp.exit(4);
@@ -75,7 +75,7 @@ public:
     void produce()
     {
         std::string message = asterApp.isCurrentThread() ? "!" : "B";
-        asterApp.post(message);
+        asterApp.post(AsterEvent::MdForQuoteReceived, message);
         message.clear();
     }
 
@@ -152,11 +152,11 @@ int main(int argc, char** argv)
     ApplicationProbe probe;
     {
         AsterApplication previous(argc, argv);
-        if (!previous.subscribe(&probe, &ApplicationProbe::receive))
+        if (!previous.subscribe(AsterEvent::MdForQuoteReceived, &probe, &ApplicationProbe::receive))
         {
             return 8;
         }
-        previous.post(std::string("旧事件"));
+        previous.post(AsterEvent::MdForQuoteReceived, std::string("旧事件"));
         previous.runAfter(std::chrono::milliseconds(1), &probe, &ApplicationProbe::receive, std::string("旧定时器"));
     }
 
@@ -196,8 +196,8 @@ int main(int argc, char** argv)
         return 2;
     }
 
-    if (!app.subscribe(&probe, &ApplicationProbe::onStart) ||
-        !app.subscribe(&probe, &ApplicationProbe::receive))
+    if (!app.subscribe(AsterEvent::MdDisconnected, &probe, &ApplicationProbe::onStart) ||
+        !app.subscribe(AsterEvent::MdForQuoteReceived, &probe, &ApplicationProbe::receive))
     {
         return 9;
     }
@@ -206,7 +206,7 @@ int main(int argc, char** argv)
         app.listen("127.0.0.1", 0);
     }
 
-    app.post(normal);
+    app.post(AsterEvent::MdDisconnected, static_cast<int>(normal));
     const int code = app.exec();
     app.unsubscribe(&probe);
     if (code != (normal ? EXIT_SUCCESS : 7) || asterApp.isRunning() || asterApp.exec() != EXIT_FAILURE ||

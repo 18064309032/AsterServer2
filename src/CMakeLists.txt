@@ -51,6 +51,11 @@ if(MSVC)
     target_compile_options(AsterInstrument PRIVATE /W4 /utf-8 /permissive- /wd4828 /external:W0)
 endif()
 
+add_library(AsterMulticastInstrument OBJECT astermulticastinstrument.h astermulticastinstrument.cpp)
+if(MSVC)
+    target_compile_options(AsterMulticastInstrument PRIVATE /W4 /utf-8 /permissive- /wd4828 /external:W0)
+endif()
+
 add_library(AsterMarginRate OBJECT astermarginrate.h astermarginrate.cpp)
 if(MSVC)
     target_compile_options(AsterMarginRate PRIVATE /W4 /utf-8 /permissive- /wd4828 /external:W0)
@@ -146,18 +151,43 @@ if(MSVC)
     target_compile_options(AsterProduct PRIVATE /W4 /utf-8 /permissive- /wd4828 /external:W0)
 endif()
 
-add_subdirectory(events)
-
-add_library(AsterApplication OBJECT asterapplication.h asterapplication.cpp)
+add_library(AsterApplication OBJECT astereventkey.h asterevent.h asterapplication.h asterapplication.cpp)
 target_link_libraries(AsterApplication PUBLIC AsterDependency::drogon)
 if(MSVC)
     target_compile_options(AsterApplication PRIVATE /W4 /utf-8 /permissive- /wd4828 /external:W0)
 endif()
 
+add_library(AsterMarketEngine OBJECT astermarketengine.h astermarketengine.cpp)
+target_link_libraries(AsterMarketEngine PRIVATE AsterApplication AsterMarket AsterBarBuilderGroup AsterMdApi)
+if(MSVC)
+    target_compile_options(AsterMarketEngine PRIVATE /W4 /utf-8 /permissive- /wd4828 /external:W0)
+endif()
+
+add_library(AsterCtpAddress OBJECT asterctpaddress.h asterctpaddress.cpp)
+target_link_libraries(AsterCtpAddress PUBLIC ws2_32)
+if(MSVC)
+    target_compile_options(AsterCtpAddress PRIVATE /W4 /utf-8 /permissive- /wd4828 /external:W0)
+endif()
+
 add_library(AsterMdApi OBJECT astermdapi.h astermdapi.cpp)
-target_link_libraries(AsterMdApi PUBLIC CTP::thostmduserapi_se PRIVATE AsterApplication AsterEvents)
+target_link_libraries(AsterMdApi PUBLIC CTP::thostmduserapi_se PRIVATE AsterApplication AsterCtpAddress AsterMulticastInstrument)
 if(MSVC)
     target_compile_options(AsterMdApi PRIVATE /W4 /utf-8 /permissive- /wd4828 /external:W0)
+endif()
+
+add_library(AsterTdApi OBJECT astertdapi.h astertdapi.cpp)
+target_link_libraries(AsterTdApi PUBLIC CTP::thosttraderapi_se PRIVATE
+    AsterApplication AsterCtpAddress AsterMarket AsterOrderRequest AsterOrderAction AsterInstrument
+    AsterExchange AsterProduct AsterAccount AsterInvestor AsterOrder AsterTrade AsterPosition
+    AsterPositionDetail AsterMarginRate AsterCommissionRate AsterDate AsterTime AsterDateTime AsterTimeZone AsterError)
+if(MSVC)
+    target_compile_options(AsterTdApi PRIVATE /W4 /utf-8 /permissive- /wd4828 /external:W0)
+endif()
+
+add_library(AsterServerCore OBJECT asterserver.h asterserver.cpp)
+target_link_libraries(AsterServerCore PRIVATE AsterMarketEngine)
+if(MSVC)
+    target_compile_options(AsterServerCore PRIVATE /W4 /utf-8 /permissive- /wd4828 /external:W0)
 endif()
 
 if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp")
@@ -172,7 +202,7 @@ target_include_directories(AsterServer PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 
 target_link_libraries(AsterServer PRIVATE
     AsterMarginRate AsterCommissionRate AsterOrderRequest AsterOrderAction AsterInvestor AsterTradingBook AsterBarBuilder AsterBarBuilderGroup
-    AsterApplication AsterEvents AsterMdApi AsterError AsterAccount AsterPositionDetail AsterPosition AsterTrade AsterOrder AsterBar AsterInterval AsterTick AsterPriceLevel AsterMarket AsterInstrument AsterProduct AsterExchange AsterDate AsterTime AsterTimeRange AsterTradingHours AsterTradingDay AsterTradingCalendar AsterTimeZone AsterDateTime AsterDependency::drogon CTP::thostmduserapi_se CTP::thosttraderapi_se)
+    AsterServerCore AsterApplication AsterCtpAddress AsterMulticastInstrument AsterMdApi AsterTdApi AsterMarketEngine AsterError AsterAccount AsterPositionDetail AsterPosition AsterTrade AsterOrder AsterBar AsterInterval AsterTick AsterPriceLevel AsterMarket AsterInstrument AsterProduct AsterExchange AsterDate AsterTime AsterTimeRange AsterTradingHours AsterTradingDay AsterTradingCalendar AsterTimeZone AsterDateTime AsterDependency::drogon CTP::thostmduserapi_se CTP::thosttraderapi_se)
 
 add_custom_command(TARGET AsterServer POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different

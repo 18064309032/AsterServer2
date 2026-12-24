@@ -16,7 +16,7 @@ AsterBarBuilder::AsterBarBuilder()
     , m_previousBar()
     , m_currentBar()
     , m_lastBar()
-    , m_completed(false)
+    , m_status(Aster::BarStatus::Ignored)
 {
 }
 
@@ -142,25 +142,26 @@ bool AsterBarBuilder::hasPreviousTick() const noexcept
 
 Aster::BarStatus AsterBarBuilder::update(const AsterTick& tick)
 {
-    clearCompletedBar();
+    m_status = Aster::BarStatus::Rejected;
     if (!m_previousBar.instrumentCode().empty() || !accepts(tick))
     {
-        return Aster::BarStatus::Rejected;
+        return m_status;
     }
 
     const AsterDateTime time = tick.dateTime();
     const bool sameDay = !isEmpty() && tick.tradingDate() == m_previousTick.tradingDate();
     if (!isEmpty() && (time < m_previousTick.dateTime() || tick.tradingDate() < m_previousTick.tradingDate()))
     {
-        return Aster::BarStatus::Rejected;
+        return m_status;
     }
     if (sameDay && (tick.volume() < m_previousTick.volume() || tick.turnover() < m_previousTick.turnover()))
     {
-        return Aster::BarStatus::Rejected;
+        return m_status;
     }
     if (sameDay && isDuplicate(tick))
     {
-        return Aster::BarStatus::Ignored;
+        m_status = Aster::BarStatus::Ignored;
+        return m_status;
     }
 
     AsterDateTime start;
@@ -172,16 +173,17 @@ Aster::BarStatus AsterBarBuilder::update(const AsterTick& tick)
     }
     else if (!periodBounds(m_interval, time, tick.tradingDate(), start, end))
     {
-        return Aster::BarStatus::Rejected;
+        return m_status;
     }
     if (m_lastBar.contains(time))
     {
         m_previousTick = tick;
-        return Aster::BarStatus::Ignored;
+        m_status = Aster::BarStatus::Ignored;
+        return m_status;
     }
     if (m_currentBar.contains(time) && !sameDay && m_interval.isIntraday())
     {
-        return Aster::BarStatus::Rejected;
+        return m_status;
     }
 
     AsterBar input;
@@ -203,43 +205,44 @@ Aster::BarStatus AsterBarBuilder::update(const AsterTick& tick)
     input.setOpenInterest(tick.openInterest());
     input.setSettlementPrice(tick.settlementPrice());
     input.setPreviousSettlementPrice(tick.previousSettlementPrice());
-    const Aster::BarStatus status = aggregate(input, start, end);
-    if (status != Aster::BarStatus::Rejected)
+    m_status = aggregate(input, start, end);
+    if (m_status != Aster::BarStatus::Rejected)
     {
         m_previousTick = tick;
     }
-    return status;
+    return m_status;
 }
 
 Aster::BarStatus AsterBarBuilder::update(const AsterBar& bar)
 {
-    clearCompletedBar();
+    m_status = Aster::BarStatus::Rejected;
     if (!isValid() || hasPreviousTick() || !bar.isCompleted() || !bar.isValid() ||
         (!m_instrumentCode.empty() && bar.instrumentCode() != m_instrumentCode))
     {
-        return Aster::BarStatus::Rejected;
+        return m_status;
     }
     const AsterInterval source = bar.interval();
     const bool lower = m_interval.isCalendar() &&
                        (source.isIntraday() || source == AsterInterval::days(1));
     if (source == m_interval || (!lower && m_interval.multipleOf(source) <= 1))
     {
-        return Aster::BarStatus::Rejected;
+        return m_status;
     }
     if (!m_previousBar.instrumentCode().empty())
     {
         if (source != m_previousBar.interval() || bar.tradingDate() < m_previousBar.tradingDate())
         {
-            return Aster::BarStatus::Rejected;
+            return m_status;
         }
         if (bar.startTime() == m_previousBar.startTime() && bar.endTime() == m_previousBar.endTime() &&
             bar.tradingDate() == m_previousBar.tradingDate())
         {
-            return Aster::BarStatus::Ignored;
+            m_status = Aster::BarStatus::Ignored;
+            return m_status;
         }
         if (bar.startTime() < m_previousBar.endTime())
         {
-            return Aster::BarStatus::Rejected;
+            return m_status;
         }
     }
 
@@ -253,18 +256,18 @@ Aster::BarStatus AsterBarBuilder::update(const AsterBar& bar)
         : time;
     if (!periodBounds(source, anchor, bar.tradingDate(), sourceStart, sourceEnd))
     {
-        return Aster::BarStatus::Rejected;
+        return m_status;
     }
     if (source != AsterInterval::days(1) || m_tradingHours.isValid())
     {
         if (bar.startTime() != sourceStart || bar.endTime() != sourceEnd)
         {
-            return Aster::BarStatus::Rejected;
+            return m_status;
         }
     }
     else if (time.date() != bar.tradingDate() || bar.startTime() < sourceStart || bar.endTime() > sourceEnd)
     {
-        return Aster::BarStatus::Rejected;
+        return m_status;
     }
 
     AsterDateTime start;
@@ -272,41 +275,45 @@ Aster::BarStatus AsterBarBuilder::update(const AsterBar& bar)
     if (!periodBounds(m_interval, anchor, bar.tradingDate(), start, end) ||
         bar.startTime() < start || bar.endTime() > end || m_lastBar.contains(bar.startTime()))
     {
-        return Aster::BarStatus::Rejected;
+        return m_status;
     }
-    const Aster::BarStatus status = aggregate(bar, start, end);
-    if (status == Aster::BarStatus::Rejected)
+    m_status = aggregate(bar, start, end);
+    if (m_status == Aster::BarStatus::Rejected)
     {
-        return status;
+        return m_status;
     }
     m_previousBar = bar;
     // 一次只发布一根完成线。跳空时优先发布上一根，当前线可由 finish 或下一次输入完成。
-    if (status != Aster::BarStatus::Completed && bar.endTime() == end)
+    if (m_status != Aster::BarStatus::Completed && bar.endTime() == end)
     {
         finish();
-        return Aster::BarStatus::Completed;
     }
-    return status;
+    return m_status;
 }
 
 bool AsterBarBuilder::finish()
 {
-    clearCompletedBar();
+    m_status = Aster::BarStatus::Ignored;
     if (!hasCurrentBar())
     {
         return false;
     }
     m_lastBar = m_currentBar;
     m_lastBar.setCompleted(true);
-    m_completed = true;
+    m_status = Aster::BarStatus::Completed;
     m_currentBar.clear();
     return true;
 }
 
 bool AsterBarBuilder::finish(const AsterDateTime& dateTime)
 {
-    clearCompletedBar();
+    m_status = Aster::BarStatus::Ignored;
     return dateTime.isValid() && hasCurrentBar() && dateTime >= endTime() && finish();
+}
+
+Aster::BarStatus AsterBarBuilder::status() const noexcept
+{
+    return m_status;
 }
 
 AsterBar AsterBarBuilder::currentBar() const
@@ -316,7 +323,7 @@ AsterBar AsterBarBuilder::currentBar() const
 
 AsterBar AsterBarBuilder::completedBar() const
 {
-    return m_completed ? m_lastBar : AsterBar();
+    return hasCompletedBar() ? m_lastBar : AsterBar();
 }
 
 AsterBar AsterBarBuilder::lastBar() const
@@ -326,7 +333,10 @@ AsterBar AsterBarBuilder::lastBar() const
 
 void AsterBarBuilder::clearCompletedBar() noexcept
 {
-    m_completed = false;
+    if (hasCompletedBar())
+    {
+        m_status = Aster::BarStatus::Ignored;
+    }
 }
 
 AsterDate AsterBarBuilder::tradingDate() const
@@ -361,7 +371,7 @@ bool AsterBarBuilder::hasCurrentBar() const noexcept
 
 bool AsterBarBuilder::hasCompletedBar() const noexcept
 {
-    return m_completed;
+    return m_status == Aster::BarStatus::Completed;
 }
 
 bool AsterBarBuilder::hasLastBar() const noexcept
@@ -409,7 +419,7 @@ void AsterBarBuilder::reset()
     m_previousBar.clear();
     m_currentBar.clear();
     m_lastBar.clear();
-    clearCompletedBar();
+    m_status = Aster::BarStatus::Ignored;
 }
 
 void AsterBarBuilder::clear()
