@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -8,16 +9,17 @@
 
 #include "asterdate.h"
 #include "astererror.h"
-#include "astertick.h"
 #include "astertypedef.h"
+
+class AsterTick;
 
 /**
  * @brief CTP 行情会话，首次连接和重连后均由调用方发起登录。合约编码均为原生编码。
  *
- * 生命周期操作由同一控制线程串行调用。派生类销毁前须先断开连接。
- * 通知在 SDK 线程执行，引用仅在回调期间有效。回调不得抛出异常或同步释放会话。
+ * 生命周期操作由同一控制线程串行调用。连接前须创建 AsterApplication，并在应用销毁前断开。
+ * 事件由应用主线程异步派发。断开不会撤回已投递的事件，接收者销毁前须退订。
  */
-class AsterMdApi : private CThostFtdcMdSpi
+class AsterMdApi final : private CThostFtdcMdSpi
 {
 public:
     /**
@@ -26,10 +28,9 @@ public:
     AsterMdApi();
 
     /**
-     * @brief 释放行情接口并等待 SDK 线程退出。
+     * @brief 断开行情会话并释放 SDK 实例。
      */
-    virtual ~AsterMdApi();
-
+    ~AsterMdApi();
 
 public:
     /**
@@ -37,7 +38,7 @@ public:
      *
      * @param address 前置地址，格式为 tcp://主机:端口。
      *
-     * @return 成功仅表示已启动，连接成功由 onConnected 通知。
+     * @return 成功仅表示已启动，连接成功由 AsterMdConnectedEvent 通知。
      */
     AsterError connect(const std::string& address);
 
@@ -47,24 +48,30 @@ public:
     void disconnect();
 
     /**
-     * @brief 在已连接且未登录时提交异步行情登录请求。省略全部参数时使用空凭据。
+     * @brief 使用空凭据提交行情登录请求，是否允许由前置决定。
      *
-     * @param brokerId 经纪公司编码，最多 10 字节，默认空。
-     * @param userId 用户编码，最多 15 字节，默认空。
-     * @param password 密码，最多 40 字节，默认空。凭据仅用于本次请求。
-     *
-     * @return 参数含空字符、超长、状态不符或提交失败时直接返回错误，不触发 onLogin。
-     *         提交成功后由 onLogin 通知登录结果，断线重连后须重新提交。
+     * @return 提交失败时直接返回错误，成功提交后由 AsterMdLoginEvent 通知结果。
      */
-    AsterError login(const std::string& brokerId = std::string(), const std::string& userId = std::string(),
-                     const std::string& password = std::string());
+    AsterError login();
+
+    /**
+     * @brief 在已连接且未登录时提交异步行情登录请求。
+     *
+     * @param brokerId 经纪公司编码，最多 10 字节。
+     * @param userId 用户编码，最多 15 字节。
+     * @param password 密码，最多 40 字节。凭据仅用于本次请求。
+     *
+     * @return 参数含空字符、超长、状态不符或提交失败时直接返回错误，不触发 AsterMdLoginEvent。
+     *         提交成功后由 AsterMdLoginEvent 通知登录结果，断线重连后须重新提交。
+     */
+    AsterError login(const std::string& brokerId, const std::string& userId, const std::string& password);
 
     /**
      * @brief 登录成功后订阅行情。
      *
      * @param code 原生合约编码。
      *
-     * @return 提交结果，实际处理结果由回调通知。
+     * @return 提交结果，实际处理结果由 AsterMdSubscribeEvent 通知。
      */
     AsterError subscribe(const std::string& code);
 
@@ -73,7 +80,7 @@ public:
      *
      * @param codes 非空原生合约编码列表。
      *
-     * @return 提交结果，实际处理结果由回调通知。
+     * @return 提交结果，实际处理结果由 AsterMdSubscribeEvent 通知。
      */
     AsterError subscribe(const std::vector<std::string>& codes);
 
@@ -82,7 +89,7 @@ public:
      *
      * @param code 原生合约编码。
      *
-     * @return 提交结果，实际处理结果由回调通知。
+     * @return 提交结果，实际处理结果由 AsterMdSubscribeEvent 通知。
      */
     AsterError unsubscribe(const std::string& code);
 
@@ -91,7 +98,7 @@ public:
      *
      * @param codes 非空原生合约编码列表。
      *
-     * @return 提交结果，实际处理结果由回调通知。
+     * @return 提交结果，实际处理结果由 AsterMdSubscribeEvent 通知。
      */
     AsterError unsubscribe(const std::vector<std::string>& codes);
 
@@ -100,7 +107,7 @@ public:
      *
      * @param code 原生合约编码。
      *
-     * @return 提交结果，实际处理结果由回调通知。
+     * @return 提交结果，实际处理结果由 AsterMdSubscribeEvent 通知。
      */
     AsterError subscribeForQuote(const std::string& code);
 
@@ -109,7 +116,7 @@ public:
      *
      * @param codes 非空原生合约编码列表。
      *
-     * @return 提交结果，实际处理结果由回调通知。
+     * @return 提交结果，实际处理结果由 AsterMdSubscribeEvent 通知。
      */
     AsterError subscribeForQuote(const std::vector<std::string>& codes);
 
@@ -118,7 +125,7 @@ public:
      *
      * @param code 原生合约编码。
      *
-     * @return 提交结果，实际处理结果由回调通知。
+     * @return 提交结果，实际处理结果由 AsterMdSubscribeEvent 通知。
      */
     AsterError unsubscribeForQuote(const std::string& code);
 
@@ -127,7 +134,7 @@ public:
      *
      * @param codes 非空原生合约编码列表。
      *
-     * @return 提交结果，实际处理结果由回调通知。
+     * @return 提交结果，实际处理结果由 AsterMdSubscribeEvent 通知。
      */
     AsterError unsubscribeForQuote(const std::vector<std::string>& codes);
 
@@ -139,26 +146,25 @@ public:
     Aster::CtpState state() const noexcept;
 
     /**
-     * @brief 读取会话状态快照。
+     * @brief 查询前置连接状态。
      *
      * @return 网络已连接时为 true，包括等待登录期间。
      */
     bool isConnected() const noexcept;
 
     /**
-     * @brief 读取会话状态快照。
+     * @brief 查询行情登录状态。
      *
      * @return 登录成功且连接有效时为 true。
      */
     bool isLoggedIn() const noexcept;
 
     /**
-     * @brief 读取会话状态快照。
+     * @brief 读取当前会话的交易日。
      *
      * @return 登录回报的交易日，未登录时为无效日期。
      */
     AsterDate tradingDate() const noexcept;
-
 
 public:
     /**
@@ -168,95 +174,30 @@ public:
      */
     static std::string version();
 
-
-protected:
+private:
     /**
-     * @brief 前置网络已连接，调用方可在此提交登录请求。
-     */
-    virtual void onConnected();
-
-    /**
-     * @brief 前置意外断开，SDK 将尝试重连。
+     * @brief 校验原生合约编码并提交一批订退请求。
      *
-     * @param reason 原始断开原因。
-     */
-    virtual void onDisconnected(int reason);
-
-    /**
-     * @brief 收到登录结果，成功后可以提交订阅。
+     * @param codes 交易所原生合约编码。
+     * @param method 与本次操作对应的 CTP 接口。
+     * @param failure 请求提交失败时的中文提示。
      *
-     * @param error 登录回报错误，成功时为空。
+     * @return 成功仅表示 SDK 已接受请求。
      */
-    virtual void onLogin(const AsterError& error);
+    AsterError submitSubscription(const std::vector<std::string>& codes,
+                                  int (CThostFtdcMdApi::*method)(char**, int), const char* failure);
 
     /**
-     * @brief 收到心跳超时警告。
+     * @brief 校验订退响应并投递行情或询价订退事件。
      *
-     * @param seconds 距上次接收数据的秒数。
+     * @param instrument 可为空的合约信息。
+     * @param info 可为空的响应信息。
+     * @param isLast 是否为最后一条响应。
+     * @param type 对应操作的事件类型。
      */
-    virtual void onHeartbeatWarning(int seconds);
-
-    /**
-     * @brief 订阅行情请求收到响应。
-     *
-     * @param code 原生合约编码，缺失时为空。
-     * @param error 本条响应的错误信息。
-     * @param isLast 是否为本批最后一条响应。
-     */
-    virtual void onSubscribed(const std::string& code, const AsterError& error, bool isLast);
-
-    /**
-     * @brief 退订行情请求收到响应。
-     *
-     * @param code 原生合约编码，缺失时为空。
-     * @param error 本条响应的错误信息。
-     * @param isLast 是否为本批最后一条响应。
-     */
-    virtual void onUnsubscribed(const std::string& code, const AsterError& error, bool isLast);
-
-    /**
-     * @brief 订阅询价请求收到响应。
-     *
-     * @param code 原生合约编码，缺失时为空。
-     * @param error 本条响应的错误信息。
-     * @param isLast 是否为本批最后一条响应。
-     */
-    virtual void onForQuoteSubscribed(const std::string& code, const AsterError& error, bool isLast);
-
-    /**
-     * @brief 退订询价请求收到响应。
-     *
-     * @param code 原生合约编码，缺失时为空。
-     * @param error 本条响应的错误信息。
-     * @param isLast 是否为本批最后一条响应。
-     */
-    virtual void onForQuoteUnsubscribed(const std::string& code, const AsterError& error, bool isLast);
-
-    /**
-     * @brief 收到未经市场引擎校验的行情快照。
-     *
-     * 交易日与行情发生时间独立解析，转换失败的字段保持无效，仍转发快照。
-     *
-     * @param tick nativeInstrumentCode() 保存原生编码，instrumentCode() 为空。引擎写入市场前须补齐标准编码。
-     */
-    virtual void onTick(const AsterTick& tick);
-
-    /**
-     * @brief 收到询价通知。
-     *
-     * @param code 原生合约编码。
-     */
-    virtual void onForQuote(const std::string& code);
-
-    /**
-     * @brief 收到通用错误、空行情指针或无效询价通知。
-     *
-     * @param error 原始错误码和 UTF-8 描述。
-     * @param requestId CTP 请求编号，本地错误默认为 0。
-     * @param isLast 是否为最后一条响应，本地错误默认为 true。
-     */
-    virtual void onError(const AsterError& error, int requestId = 0, bool isLast = true);
-
+    void notifySubscription(const CThostFtdcSpecificInstrumentField* instrument,
+                            const CThostFtdcRspInfoField* info, bool isLast,
+                            Aster::EventType type);
 
 private:
     /**
@@ -287,6 +228,14 @@ private:
      */
     static double number(double value) noexcept;
 
+    /**
+     * @brief 复制行情字段，按东八区解析行情时间。
+     *
+     * @param md SDK 回调期间有效的行情。
+     *
+     * @return 保留原生合约编码的独立快照。
+     */
+    static AsterTick createTick(const CThostFtdcDepthMarketDataField& md);
 
 private:
     /**
@@ -394,9 +343,12 @@ private:
 
 private:
     CThostFtdcMdApi* m_api; ///< 由 Release 释放的行情实例。
+
     std::string m_address; ///< 注册期间有效的前置地址。
+
     Aster::CtpState m_state; ///< 网络与登录状态。
     AsterDate m_tradingDate; ///< 本次登录的交易日。
     int m_requestId; ///< 最近提交的登录请求编号。
+
     mutable std::mutex m_mutex; ///< 保护会话状态及请求提交。
 };

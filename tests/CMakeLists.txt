@@ -10,11 +10,61 @@ function(add_aster_test model)
 endfunction()
 
 add_aster_test(AsterError)
-add_aster_test(AsterMdApi AsterError AsterTick AsterPriceLevel AsterDateTime AsterTimeZone AsterTime AsterDate)
+
+add_executable(AsterEventTest astereventtest.cpp)
+target_link_libraries(AsterEventTest PRIVATE AsterEvents)
+if(MSVC)
+    target_compile_options(AsterEventTest PRIVATE /W4 /utf-8 /permissive-)
+endif()
+add_test(NAME AsterEvent COMMAND AsterEventTest)
+
+add_aster_test(AsterApplication AsterError)
+add_test(NAME AsterApplicationQuit COMMAND AsterApplicationTest quit)
+set_tests_properties(AsterApplication AsterApplicationQuit PROPERTIES TIMEOUT 10)
+file(GLOB ASTER_TEST_DLLS "${PROJECT_SOURCE_DIR}/thirdparty/drogon/bin/*.dll")
+add_custom_command(TARGET AsterApplicationTest POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        ${ASTER_TEST_DLLS} $<TARGET_FILE_DIR:AsterApplicationTest>
+    VERBATIM)
+
+add_executable(AsterMarketEventTest astermarketeventtest.cpp)
+target_link_libraries(AsterMarketEventTest PRIVATE AsterApplication AsterEvents)
+if(MSVC)
+    target_compile_options(AsterMarketEventTest PRIVATE /W4 /utf-8 /permissive-)
+endif()
+add_dependencies(AsterMarketEventTest AsterApplicationTest)
+add_test(NAME AsterMarketEvent COMMAND AsterMarketEventTest)
+set_tests_properties(AsterMarketEvent PROPERTIES TIMEOUT 10)
+
+add_executable(AsterApplicationEventTest asterapplicationeventtest.cpp)
+target_include_directories(AsterApplicationEventTest PRIVATE "${PROJECT_SOURCE_DIR}/src")
+target_link_libraries(AsterApplicationEventTest PRIVATE AsterApplication AsterError)
+if(MSVC)
+    target_compile_options(AsterApplicationEventTest PRIVATE /W4 /utf-8 /permissive-)
+endif()
+add_dependencies(AsterApplicationEventTest AsterApplicationTest)
+add_test(NAME AsterApplicationEvent COMMAND AsterApplicationEventTest)
+set_tests_properties(AsterApplicationEvent PROPERTIES TIMEOUT 10)
+
+add_aster_test(AsterMdApi AsterApplication AsterEvents)
+add_dependencies(AsterMdApiTest AsterApplicationTest)
 add_custom_command(TARGET AsterMdApiTest POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         $<TARGET_FILE:CTP::thostmduserapi_se> $<TARGET_FILE_DIR:AsterMdApiTest>
     VERBATIM)
+
+# 回调测试复用生产对象文件，仅在此目标中由测试提供 SDK 工厂。
+add_executable(AsterMdApiCallbackTest astermdapicallbacktest.cpp $<TARGET_OBJECTS:AsterMdApi>)
+target_include_directories(AsterMdApiCallbackTest PRIVATE "${PROJECT_SOURCE_DIR}/src")
+target_include_directories(AsterMdApiCallbackTest SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/thirdparty/ctp")
+target_link_libraries(AsterMdApiCallbackTest PRIVATE AsterApplication AsterEvents)
+add_dependencies(AsterMdApiCallbackTest AsterApplicationTest)
+if(MSVC)
+    target_compile_options(AsterMdApiCallbackTest PRIVATE /W4 /utf-8 /permissive- /wd4828 /external:W0)
+endif()
+add_test(NAME AsterMdApiCallback COMMAND AsterMdApiCallbackTest)
+set_tests_properties(AsterMdApiCallback PROPERTIES TIMEOUT 10)
+
 add_aster_test(AsterTime)
 add_aster_test(AsterDateTime AsterTimeZone AsterTime AsterDate)
 add_aster_test(AsterTimeRange AsterTime)

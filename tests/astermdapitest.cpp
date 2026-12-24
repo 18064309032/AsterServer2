@@ -1,4 +1,5 @@
 #include <iostream>
+#include <type_traits>
 #include <vector>
 
 #include "astermdapi.h"
@@ -10,6 +11,8 @@
  */
 int main()
 {
+    static_assert(std::is_default_constructible_v<AsterMdApi>);
+    static_assert(std::is_final_v<AsterMdApi>);
     AsterMdApi api;
     if (api.state() != Aster::CtpState::Disconnected || api.isConnected() ||
         api.isLoggedIn() || api.tradingDate().isValid() || AsterMdApi::version().empty())
@@ -30,8 +33,8 @@ int main()
         std::cerr << "未连接时应拒绝行情登录并保持断开状态\n";
         return 1;
     }
-    if (api.login(std::string(11, 'a')).message() != "行情经纪公司编码无效" ||
-        api.login("", std::string(16, 'b')).message() != "行情用户编码无效" ||
+    if (api.login(std::string(11, 'a'), "", "").message() != "行情经纪公司编码无效" ||
+        api.login("", std::string(16, 'b'), "").message() != "行情用户编码无效" ||
         api.login("", "", std::string(41, 'c')).message() != "行情密码无效" ||
         api.login("", "", std::string("a\0b", 3)).message() != "行情密码无效")
     {
