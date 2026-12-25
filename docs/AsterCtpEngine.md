@@ -1,6 +1,6 @@
 # 历史设计稿（已停用）
 
-原合并方案已拆分为 [AsterMdApi](AsterMdApi.md) 和[AsterTdApi](AsterEvent.md)。下文仅保留旧方案供核对交易需求。
+原合并方案已拆分为 [AsterMdApi](AsterMdApi.md) 和[AsterTdApi](AsterTdApi.md)。下文仅保留旧方案供核对交易需求。
 
 [架构设计](架构设计.md) · [产品需求](需求文档.md)
 
