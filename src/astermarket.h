@@ -4,6 +4,7 @@
 #include <initializer_list>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "asterbar.h"
@@ -23,6 +24,15 @@
  */
 class AsterMarket
 {
+public:
+    enum class State
+    {
+        Closed,   ///< 闭市。
+        Auction,  ///< 集合竞价。
+        Open,     ///< 开市。
+        Break     ///< 休市。
+    };
+
 public:
     /**
      * @brief 创建空市场。
@@ -412,6 +422,55 @@ public:
     bool containsTradingCalendar(const std::string& exchangeCode) const;
 
     /**
+     * @brief 查询指定品种的市场状态。
+     *
+     * @param productCode 品种编码。
+     * @param dateTime 查询时间。
+     *
+     * @return 当前状态，缺少资料或时间无效时返回闭市。
+     */
+    State state(const std::string& productCode, const AsterDateTime& dateTime) const;
+
+    /**
+     * @brief 查询指定品种的市场状态。
+     *
+     * @param product 品种资料。
+     * @param dateTime 查询时间。
+     *
+     * @return 当前状态，缺少资料或时间无效时返回闭市。
+     */
+    State state(const AsterProduct& product, const AsterDateTime& dateTime) const;
+
+    /**
+     * @brief 查询指定品种下一次状态变化时间。
+     *
+     * @param productCode 品种编码。
+     * @param dateTime 查询时间。
+     *
+     * @return 严格晚于查询时间的变化时间，无后续变化或资料不足时返回无效时间。
+     */
+    AsterDateTime nextStateTime(const std::string& productCode, const AsterDateTime& dateTime) const;
+
+    /**
+     * @brief 查询指定品种下一次状态变化时间。
+     *
+     * @param product 品种资料。
+     * @param dateTime 查询时间。
+     *
+     * @return 严格晚于查询时间的变化时间，无后续变化或资料不足时返回无效时间。
+     */
+    AsterDateTime nextStateTime(const AsterProduct& product, const AsterDateTime& dateTime) const;
+
+    /**
+     * @brief 查询全部品种中最早的下一次状态变化时间。
+     *
+     * @param dateTime 查询时间。
+     *
+     * @return 严格晚于查询时间的最早变化时间及全部对应品种编码，无后续变化时返回无效时间和空列表。
+     */
+    std::pair<AsterDateTime, std::vector<std::string>> nextStateChange(const AsterDateTime& dateTime) const;
+
+    /**
      * @brief 按标准合约编码保存最新行情，发生时间相同时以后到的快照为准。
      *
      * @param tick 待复制的行情快照。
@@ -623,6 +682,16 @@ public:
     void clear() noexcept;
 
 private:
+    /**
+     * @brief 按交易所时区遍历实际交易时段。
+     *
+     * @param product 品种资料。
+     * @param dateTime 查询时间。
+     *
+     * @return 当前状态及下一次状态变化时间。
+     */
+    std::pair<State, AsterDateTime> stateAndNextTime(const AsterProduct& product, const AsterDateTime& dateTime) const;
+
     /**
      * @brief 按编码顺序查找记录。
      *

@@ -25,7 +25,7 @@ int main()
     position.setInvestUnitId("unit");
     position.setDirection(Aster::PositionDirection::Long);
     position.setHedgeFlag(Aster::HedgeFlag::Speculation);
-    position.setPositionDate(Aster::PositionDate::Today);
+    position.setPositionDate(AsterPosition::DateType::Today);
     position.setVolume(10);
     position.setYesterdayVolume(8);
     position.setTodayVolume(5);
@@ -66,7 +66,7 @@ int main()
         position.investUnitId() != "unit" ||
         position.direction() != Aster::PositionDirection::Long ||
         position.hedgeFlag() != Aster::HedgeFlag::Speculation ||
-        position.positionDate() != Aster::PositionDate::Today ||
+        position.positionDate() != AsterPosition::DateType::Today ||
         position.volume() != 10 ||
         position.yesterdayVolume() != 8 ||
         position.todayVolume() != 5 ||
@@ -115,7 +115,7 @@ int main()
         return 1;
     }
     position.setDirection(Aster::PositionDirection::Short);
-    position.setPositionDate(Aster::PositionDate::History);
+    position.setPositionDate(AsterPosition::DateType::History);
     position.setTodayVolume(0);
     position.setHedgeFlag(Aster::HedgeFlag::Hedge);
     if (!position.isValid() || !position.isShort() || !position.isHistory() || position.isToday() ||
@@ -161,10 +161,10 @@ int main()
         return 1;
     }
     position = original;
-    position.setPositionDate(Aster::PositionDate::Unknown);
+    position.setPositionDate(AsterPosition::DateType::Unknown);
     if (position.isValid())
     {
-        std::cerr << "异常字段 PositionDate 未识别\n";
+        std::cerr << "异常字段 AsterPosition::DateType 未识别\n";
         return 1;
     }
     position = original;

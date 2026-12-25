@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstddef>
 
 #include "astertradinghours.h"
@@ -47,6 +48,56 @@ const std::vector<AsterTimeRange>& AsterTradingHours::day() const noexcept
 const std::vector<AsterTimeRange>& AsterTradingHours::night() const noexcept
 {
     return m_night;
+}
+
+AsterTime AsterTradingHours::dayStart() const noexcept
+{
+    if (m_day.empty())
+    {
+        return {};
+    }
+    AsterTime first = m_day.front().start();
+    for (const AsterTimeRange& range : m_day)
+    {
+        first = std::min(first, range.start());
+    }
+    return first;
+}
+
+std::vector<AsterDateTimeRange> AsterTradingHours::sessions(const AsterTradingDay& tradingDay, const AsterTimeZone& timeZone) const
+{
+    if (!isValid() || !tradingDay.isValid() || !timeZone.isValid())
+    {
+        return {};
+    }
+
+    std::vector<AsterDateTimeRange> result;
+    result.reserve(m_day.size() + m_night.size());
+    const AsterTime first = dayStart();
+    for (const bool night : {true, false})
+    {
+        if (night && !tradingDay.hasNightSession())
+        {
+            continue;
+        }
+        for (const AsterTimeRange& range : (night ? m_night : m_day))
+        {
+            AsterDate opening = night ? tradingDay.nightDate() : tradingDay.date();
+            if (night && range.start() < first)
+            {
+                opening = opening.addDays(1);
+            }
+            const AsterDate closing = range.crossesMidnight() ? opening.addDays(1) : opening;
+            const AsterDateTimeRange& session = result.emplace_back(
+                AsterDateTime(opening, range.start(), timeZone), AsterDateTime(closing, range.end(), timeZone));
+            if (!session.isValid() || session.isEmpty())
+            {
+                return {};
+            }
+        }
+    }
+    std::ranges::sort(result, std::ranges::less(), &AsterDateTimeRange::start);
+    return result;
 }
 
 bool AsterTradingHours::hasNightSession() const noexcept

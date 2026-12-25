@@ -6,13 +6,25 @@
 #include <string>
 #include <string_view>
 
-#include "astertypedef.h"
-
 /**
  * @brief 保留原始数值和单位的 K 线周期，不负责计算交易日历边界。
  */
 class AsterInterval
 {
+public:
+    enum class Unit
+    {
+        Unknown, ///< 未知单位。
+        Second, ///< 秒。
+        Minute, ///< 分钟。
+        Hour, ///< 小时。
+        Day, ///< 日。
+        Week, ///< 周。
+        Month, ///< 月。
+        Quarter, ///< 季度。
+        Year ///< 年。
+    };
+
 public:
     /**
      * @brief 创建数值为零、单位未知的无效周期。
@@ -25,7 +37,7 @@ public:
      * @param value 正整数周期数。
      * @param unit 秒至年的周期单位。
      */
-    AsterInterval(int value, Aster::IntervalUnit unit) noexcept;
+    AsterInterval(int value, Unit unit) noexcept;
 
 public:
     /**
@@ -47,7 +59,7 @@ public:
      *
      * @return 原始单位，无效时为 Unknown。
      */
-    Aster::IntervalUnit unit() const noexcept;
+    Unit unit() const noexcept;
 
     /**
      * @brief 按单位判断是否为日内周期。
@@ -217,7 +229,7 @@ private:
 
 private:
     int m_value;                ///< 周期数值
-    Aster::IntervalUnit m_unit; ///< 周期单位
+    Unit m_unit; ///< 周期单位
 };
 
 /**

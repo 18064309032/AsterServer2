@@ -50,7 +50,7 @@ int main()
     tick.setVolume(100);
     tick.setTurnover(1000);
     tick.setLastPrice(10);
-    if (multi.update(tick) != Aster::BarStatus::Started || multi.currentBars().size() != 3 ||
+    if (multi.update(tick) != AsterBarBuilder::Status::Started || multi.currentBars().size() != 3 ||
         !multi.hasCurrentBars() || multi.hasLastBars() || !multi.hasPreviousTick())
     {
         std::cerr << "多个周期未同步启动\n";
@@ -60,10 +60,10 @@ int main()
     tick.setVolume(110);
     tick.setTurnover(1110);
     tick.setLastPrice(11);
-    if (multi.update(tick) != Aster::BarStatus::Completed || multi.completedBarCount() != 1 ||
-        multi.builder(minute)->status() != Aster::BarStatus::Completed || !multi.hasCurrentBar(minute) ||
-        multi.builder(five)->status() != Aster::BarStatus::Updated ||
-        multi.builder(fifteen)->status() != Aster::BarStatus::Updated ||
+    if (multi.update(tick) != AsterBarBuilder::Status::Completed || multi.completedBarCount() != 1 ||
+        multi.builder(minute)->status() != AsterBarBuilder::Status::Completed || !multi.hasCurrentBar(minute) ||
+        multi.builder(five)->status() != AsterBarBuilder::Status::Updated ||
+        multi.builder(fifteen)->status() != AsterBarBuilder::Status::Updated ||
         !multi.hasCompletedBar(minute) || multi.hasCompletedBar(five) || multi.currentBar(five).volume() != 10 ||
         multi.currentBar(fifteen).turnover() != 110 || multi.previousTick().volume() != 110)
     {
@@ -74,7 +74,7 @@ int main()
     tick.setVolume(130);
     tick.setTurnover(1350);
     tick.setLastPrice(12);
-    if (multi.update(tick) != Aster::BarStatus::Completed || multi.completedBarCount() != 2 ||
+    if (multi.update(tick) != AsterBarBuilder::Status::Completed || multi.completedBarCount() != 2 ||
         multi.completedBars().front().interval() != minute || multi.completedBars().back().interval() != five ||
         multi.lastBarCount() != 2 || multi.completedBar(five).openPrice() != 10 ||
         multi.completedBar(five).closePrice() != 11 || multi.currentBar(minute).previousClosePrice() != 11 ||
@@ -104,19 +104,19 @@ int main()
         std::cerr << "空周期集合与无参数查询语义混淆\n";
         return 1;
     }
-    if (multi.update(tick) != Aster::BarStatus::Ignored || multi.hasCompletedBars() ||
-        multi.builder(minute)->status() != Aster::BarStatus::Ignored ||
-        multi.builder(five)->status() != Aster::BarStatus::Ignored ||
+    if (multi.update(tick) != AsterBarBuilder::Status::Ignored || multi.hasCompletedBars() ||
+        multi.builder(minute)->status() != AsterBarBuilder::Status::Ignored ||
+        multi.builder(five)->status() != AsterBarBuilder::Status::Ignored ||
         !multi.completedBar(five).isEmpty() || !multi.hasLastBar(five) || multi.lastBars().size() != 2)
     {
         std::cerr << "本次完成集合与最近完成快照混淆\n";
         return 1;
     }
     if (!multi.finish(minute) || multi.hasCurrentBar(minute) || !multi.hasCurrentBar(five) ||
-        multi.builder(minute)->status() != Aster::BarStatus::Completed ||
-        multi.completedBarCount() != 1 || multi.update(invalid) != Aster::BarStatus::Rejected ||
-        multi.builder(minute)->status() != Aster::BarStatus::Rejected ||
-        multi.builder(five)->status() != Aster::BarStatus::Rejected ||
+        multi.builder(minute)->status() != AsterBarBuilder::Status::Completed ||
+        multi.completedBarCount() != 1 || multi.update(invalid) != AsterBarBuilder::Status::Rejected ||
+        multi.builder(minute)->status() != AsterBarBuilder::Status::Rejected ||
+        multi.builder(five)->status() != AsterBarBuilder::Status::Rejected ||
         multi.hasCompletedBars() || !multi.lastBar(minute).isCompleted())
     {
         std::cerr << "单周期结束或拒绝输入后状态错误\n";
@@ -132,9 +132,9 @@ int main()
     }
     tick.setDateTime(start.addSecs(320));
     tick.setVolume(135);
-    if (multi.update(tick) != Aster::BarStatus::Updated || multi.hasCurrentBar(minute) ||
-        multi.builder(minute)->status() != Aster::BarStatus::Ignored ||
-        multi.builder(five)->status() != Aster::BarStatus::Updated ||
+    if (multi.update(tick) != AsterBarBuilder::Status::Updated || multi.hasCurrentBar(minute) ||
+        multi.builder(minute)->status() != AsterBarBuilder::Status::Ignored ||
+        multi.builder(five)->status() != AsterBarBuilder::Status::Updated ||
         multi.currentBar(five).volume() != 25 || multi.currentBar(fifteen).volume() != 35)
     {
         std::cerr << "已封闭周期干扰其他周期\n";
@@ -149,13 +149,13 @@ int main()
     }
     tick.setDateTime(start.addSecs(360));
     tick.setVolume(140);
-    if (multi.update(tick) != Aster::BarStatus::Started || multi.currentBar(hour).volume() != 5 ||
+    if (multi.update(tick) != AsterBarBuilder::Status::Started || multi.currentBar(hour).volume() != 5 ||
         multi.currentBar(minute).volume() != 5 || multi.currentBar(five).volume() != 30 ||
-        multi.builder(minute)->status() != Aster::BarStatus::Started ||
-        multi.builder(five)->status() != Aster::BarStatus::Updated ||
+        multi.builder(minute)->status() != AsterBarBuilder::Status::Started ||
+        multi.builder(five)->status() != AsterBarBuilder::Status::Updated ||
         multi.finish(five, start.addSecs(599)) || !multi.finish(five, start.addSecs(600)) ||
-        multi.builder(five)->status() != Aster::BarStatus::Completed || multi.hasCurrentBar(five) ||
-        multi.builder(minute)->status() != Aster::BarStatus::Ignored ||
+        multi.builder(five)->status() != AsterBarBuilder::Status::Completed || multi.hasCurrentBar(five) ||
+        multi.builder(minute)->status() != AsterBarBuilder::Status::Ignored ||
         multi.completedBarCount() != 1 || !multi.finish() || multi.completedBarCount() != 2 ||
         multi.finish() || multi.hasCompletedBars() || multi.lastBarCount() != 3)
     {
@@ -173,7 +173,7 @@ int main()
         return 1;
     }
     multi.reset();
-    if (multi.update(tick) != Aster::BarStatus::Started || !multi.finish(five) ||
+    if (multi.update(tick) != AsterBarBuilder::Status::Started || !multi.finish(five) ||
         !multi.addInterval(minute) || multi.hasCurrentBar(minute) || multi.hasLastBar(minute) ||
         !multi.hasCompletedBar(five) || multi.completedBar(five).interval() != five ||
         multi.currentBars().size() != 2 || multi.currentBars().back().interval() != hour ||
@@ -202,22 +202,22 @@ int main()
     }
     tick.setDateTime(start.addSecs(390));
     tick.setVolume(150);
-    if (group.update(tick) != Aster::BarStatus::Started || single->currentBar().volume() != 10)
+    if (group.update(tick) != AsterBarBuilder::Status::Started || single->currentBar().volume() != 10)
     {
         std::cerr << "单周期与组内行情基准不一致\n";
         return 1;
     }
     tick.setDateTime(start.addSecs(420));
     tick.setTradingDate(date.addDays(1));
-    if (group.update(tick) != Aster::BarStatus::Rejected || single->hasLastBar() ||
-        single->status() != Aster::BarStatus::Rejected || group.builder(five)->status() != Aster::BarStatus::Rejected ||
+    if (group.update(tick) != AsterBarBuilder::Status::Rejected || single->hasLastBar() ||
+        single->status() != AsterBarBuilder::Status::Rejected || group.builder(five)->status() != AsterBarBuilder::Status::Rejected ||
         group.tradingDate() != date || group.currentBarCount() != 2 || group.hasCompletedBars())
     {
         std::cerr << "长周期拒绝输入后短周期不应提前切换\n";
         return 1;
     }
     tick.setTradingDate(date);
-    if (group.update(tick) != Aster::BarStatus::Completed || single != group.builder(minute) ||
+    if (group.update(tick) != AsterBarBuilder::Status::Completed || single != group.builder(minute) ||
         !single->hasCompletedBar() || !group.finish(five) || single->hasCompletedBar() ||
         !single->hasLastBar() || group.completedBarCount() != 1)
     {
@@ -246,7 +246,7 @@ int main()
     AsterBarBuilderGroup scheduled(instrument, std::vector<AsterInterval>{daily, hour, minute});
     if (scheduled.isValid() || !scheduled.setTradingCalendar(calendar) || !scheduled.setTradingHours(hours) ||
         !scheduled.isValid() || scheduled.intervals() != std::vector<AsterInterval>{minute, hour, daily} ||
-        scheduled.update(tick) != Aster::BarStatus::Started || scheduled.setTradingCalendar(calendar) ||
+        scheduled.update(tick) != AsterBarBuilder::Status::Started || scheduled.setTradingCalendar(calendar) ||
         scheduled.setTradingHours(hours))
     {
         std::cerr << "组配置、日线排序或运行时配置保护错误\n";
@@ -254,7 +254,7 @@ int main()
     }
     tick.setDateTime(morning);
     tick.setVolume(550);
-    if (scheduled.update(tick) != Aster::BarStatus::Completed || scheduled.completedBarCount() != 2 ||
+    if (scheduled.update(tick) != AsterBarBuilder::Status::Completed || scheduled.completedBarCount() != 2 ||
         scheduled.hasCompletedBar(daily) || scheduled.currentBar(daily).volume() != 50 ||
         scheduled.startTime(daily) != nightOpen || scheduled.endTime(daily) != close)
     {
@@ -263,7 +263,7 @@ int main()
     }
     tick.setDateTime(morning.addSecs(3 * 3600));
     tick.setVolume(580);
-    if (scheduled.update(tick) != Aster::BarStatus::Rejected || scheduled.hasCompletedBars() ||
+    if (scheduled.update(tick) != AsterBarBuilder::Status::Rejected || scheduled.hasCompletedBars() ||
         scheduled.previousTick().volume() != 550 || scheduled.currentBar(daily).volume() != 50)
     {
         std::cerr << "午休输入影响了组内合成状态\n";
@@ -277,7 +277,7 @@ int main()
         return 1;
     }
     tick.setDateTime(close.addSecs(-60));
-    if (scheduled.update(tick) != Aster::BarStatus::Completed || scheduled.currentBar(daily).volume() != 30 ||
+    if (scheduled.update(tick) != AsterBarBuilder::Status::Completed || scheduled.currentBar(daily).volume() != 30 ||
         scheduled.startTime(daily) != nightOpen || scheduled.endTime(hour) != close)
     {
         std::cerr << "动态新增日线的时间范围或累计基准错误\n";
@@ -286,7 +286,7 @@ int main()
     tick.setTradingDate(tuesday);
     tick.setDateTime(morning.addDays(1));
     tick.setVolume(2);
-    if (scheduled.update(tick) != Aster::BarStatus::Completed || scheduled.completedBarCount() != 3 ||
+    if (scheduled.update(tick) != AsterBarBuilder::Status::Completed || scheduled.completedBarCount() != 3 ||
         scheduled.completedBar(daily).tradingDate() != monday || scheduled.currentBar(daily).volume() != 0 ||
         scheduled.startTime(daily) != morning.addDays(1) || scheduled.tradingDate() != tuesday)
     {
@@ -313,7 +313,7 @@ int main()
     AsterBarBuilderGroup periods(instrument, std::vector<AsterInterval>{year, quarter, week, month});
     tick.setDateTime(morning);
     tick.setTradingDate(monday);
-    if (periods.update(tick) != Aster::BarStatus::Started ||
+    if (periods.update(tick) != AsterBarBuilder::Status::Started ||
         periods.intervals() != std::vector<AsterInterval>{week, month, quarter, year} ||
         periods.startTime(week).date() != monday || periods.endTime(week).date() != monday.addDays(7) ||
         periods.startTime(month).date() != AsterDate(2027, 1, 1) ||
@@ -326,7 +326,7 @@ int main()
     }
     tick.setDateTime(AsterDateTime(AsterDate(2028, 1, 3), AsterTime(9, 0), zone));
     tick.setTradingDate(tick.dateTime().date());
-    if (periods.update(tick) != Aster::BarStatus::Completed || periods.completedBarCount() != 4)
+    if (periods.update(tick) != AsterBarBuilder::Status::Completed || periods.completedBarCount() != 4)
     {
         std::cerr << "跨年行情未完成所有长周期\n";
         return 1;
@@ -348,7 +348,7 @@ int main()
         tick.setVolume(10);
         tick.setLastPrice(100 + i);
         tick.setTurnover(1000);
-        if (live.update(tick) == Aster::BarStatus::Rejected || source.update(tick) == Aster::BarStatus::Rejected)
+        if (live.update(tick) == AsterBarBuilder::Status::Rejected || source.update(tick) == AsterBarBuilder::Status::Rejected)
         {
             std::cerr << "直接合成长周期失败\n";
             return 1;
@@ -360,8 +360,8 @@ int main()
         live.update(tick);
         source.update(tick);
         source.finish();
-        const Aster::BarStatus status = historical.update(source.completedBar());
-        if (status != (i == 0 ? Aster::BarStatus::Started : Aster::BarStatus::Completed))
+        const AsterBarBuilder::Status status = historical.update(source.completedBar());
+        if (status != (i == 0 ? AsterBarBuilder::Status::Started : AsterBarBuilder::Status::Completed))
         {
             std::cerr << "日线合成长周期失败\n";
             return 1;
@@ -382,9 +382,9 @@ int main()
         }
     }
     if (historical.isEmpty() || historical.hasPreviousTick() || historical.setTradingHours(hours) ||
-        historical.update(source.lastBar()) != Aster::BarStatus::Ignored || historical.hasCompletedBars() ||
-        historical.builders().front().status() != Aster::BarStatus::Ignored ||
-        historical.update(tick) != Aster::BarStatus::Rejected || live.update(source.lastBar()) != Aster::BarStatus::Rejected)
+        historical.update(source.lastBar()) != AsterBarBuilder::Status::Ignored || historical.hasCompletedBars() ||
+        historical.builders().front().status() != AsterBarBuilder::Status::Ignored ||
+        historical.update(tick) != AsterBarBuilder::Status::Rejected || live.update(source.lastBar()) != AsterBarBuilder::Status::Rejected)
     {
         std::cerr << "组内源线状态或重复输入处理错误\n";
         return 1;
@@ -394,10 +394,10 @@ int main()
     two.setInterval(AsterInterval::minutes(2));
     two.setStartTime(morning.addDays(1));
     two.setEndTime(two.startTime().addSecs(120));
-    if (atomic.update(two) != Aster::BarStatus::Rejected || !atomic.isEmpty() || atomic.hasCurrentBars() ||
-        atomic.builders().front().status() != Aster::BarStatus::Rejected ||
-        atomic.builder(five)->status() != Aster::BarStatus::Rejected ||
-        !atomic.removeInterval(five) || atomic.update(two) != Aster::BarStatus::Started)
+    if (atomic.update(two) != AsterBarBuilder::Status::Rejected || !atomic.isEmpty() || atomic.hasCurrentBars() ||
+        atomic.builders().front().status() != AsterBarBuilder::Status::Rejected ||
+        atomic.builder(five)->status() != AsterBarBuilder::Status::Rejected ||
+        !atomic.removeInterval(five) || atomic.update(two) != AsterBarBuilder::Status::Started)
     {
         std::cerr << "组内不兼容周期导致部分提交\n";
         return 1;

@@ -1,0 +1,34 @@
+{
+    "custom_config": {
+        "market": {
+            "addresses": [
+                "tcp://127.0.0.1:41213",
+                "tcp://127.0.0.1:41214"
+            ],
+            "flowPath": "./flow/md/",
+            "multicast": false
+        },
+        "trade": {
+            "addresses": [
+                "tcp://127.0.0.1:41205",
+                "tcp://127.0.0.1:41206"
+            ],
+            "flowPath": "./flow/td/",
+            "privateTopic": 2,
+            "publicTopic": 2,
+            "brokerId": "9999",
+            "userId": "",
+            "investorId": "",
+            "appId": "",
+            "authCode": "",
+            "userProductInfo": "",
+            "tradingDate": "",
+            "interfaceProductInfo": "",
+            "protocolInfo": "",
+            "macAddress": "",
+            "loginRemark": "",
+            "clientPort": 0,
+            "clientIpAddress": ""
+        }
+    }
+}

@@ -11,58 +11,36 @@
 #include "astererror.h"
 #include "asterinterval.h"
 #include "astermarket.h"
+#include "astermdspi.h"
 #include "astertick.h"
 
-class AsterCtpAddress;
+class AsterEventEngine;
 class AsterMdApi;
+class AsterMarketStateEvent;
+class AsterStartEvent;
+class AsterStopEvent;
 
 /**
  * @brief 在应用主线程管理市场快照、标准行情和各合约的多周期 K 线。
  *
- * 服务持有本引擎，须在应用销毁前停止并释放。所有操作和查询均在主线程执行。
+ * 主循环返回后、事件引擎销毁前释放本引擎。所有操作和查询均在主线程执行。
  */
-class AsterMarketEngine
+class AsterMarketEngine : public AsterMdSpi
 {
 public:
     /**
-     * @brief 创建行情接口及空市场，等待基础资料事件。
+     * @brief 创建行情接口，注册市场资料接收方并订阅系统启停事件。
+     *
+     * @param eventEngine 借用至本引擎销毁的事件引擎。
      */
-    AsterMarketEngine();
+    explicit AsterMarketEngine(AsterEventEngine* eventEngine);
 
     /**
-     * @brief 停止行情会话并取消事件与定时器。
+     * @brief 主循环返回后退订事件并注销行情引擎。
      */
-    ~AsterMarketEngine();
+    ~AsterMarketEngine() override;
 
 public:
-    /**
-     * @brief 启动行情前置连接，首次连接和重连后使用空凭据登录。
-     *
-     * @param address 行情前置地址。
-     *
-     * @return 同步启动结果，连接启动失败时撤销订阅及定时器，登录结果异步通知。
-     */
-    AsterError start(const AsterCtpAddress& address);
-
-    /**
-     * @brief 停止行情接口并清空会话订阅记录，保留市场及合成进度，可重复调用。
-     */
-    void stop();
-
-    /**
-     * @brief 查询行情引擎运行状态。
-     *
-     * @return 事件和定时器已启用时为真，与柜台登录状态无关。
-     */
-    bool isRunning() const noexcept;
-
-    /**
-     * @brief 借用行情接口，连接、登录和停止由引擎管理。
-     *
-     * @return 引擎持有的接口指针，调用方不得释放，随引擎销毁而失效。
-     */
-    AsterMdApi* api() noexcept;
-
     /**
      * @brief 获取只读市场。
      *
@@ -86,7 +64,7 @@ public:
      */
     const std::vector<AsterInterval>& intervals() const noexcept;
 
-private:
+public:
     /**
      * @brief 应用完整基础资料，保留仍匹配的行情缓存并核对订阅。
      *
@@ -94,24 +72,45 @@ private:
      */
     void onMarketLoaded(const AsterMarket& market);
 
+private:
+    /**
+     * @brief 从 market 节点初始化行情接口，成功后启动 市场状态调度。
+     *
+     * @param event 主循环启动通知。
+     */
+    void onStart(const AsterStartEvent& event);
+
+    /**
+     * @brief 取消 市场状态调度，释放行情接口并清空会话订阅状态。
+     *
+     * @param event 主循环停止通知。
+     */
+    void onStop(const AsterStopEvent& event);
+
     /**
      * @brief 前置连接或重连成功后提交登录，同步失败时发布登录结果。
      */
-    void onMarketConnected();
+    void onConnected() override;
 
     /**
      * @brief 行情断线后使旧连接的订阅记录失效。
      *
-     * @param reason 柜台断线原因，由柜台引擎记录。
+     * @param reason 柜台断线原因，由柜台返回。
      */
-    void onMarketDisconnected(int reason);
+    void onDisconnected(int reason) override;
 
     /**
-     * @brief 登录或登出成功后重置会话，登录成功后恢复订阅。
+     * @brief 登录成功后恢复行情订阅。
      *
-     * @param error 行情登录或登出结果。
+     * @param error 行情登录结果。
      */
-    void onMarketSessionChanged(const AsterError& error);
+    void onLogin(const AsterError& error) override;
+
+    /**
+     * @brief 登出成功后清除当前订阅记录。
+     * @param error 行情登出结果。
+     */
+    void onLogout(const AsterError& error) override;
 
     /**
      * @brief 按单条订阅结果更新实际订阅集合。
@@ -120,7 +119,7 @@ private:
      * @param error 柜台响应错误，失败时不改变集合。
      * @param isLast 是否为最后一条响应，不影响单条结果。
      */
-    void onSubscribed(const std::string& code, const AsterError& error, bool isLast);
+    void onSubscribed(const std::string& code, const AsterError& error, bool isLast) override;
 
     /**
      * @brief 按单条退订结果更新实际订阅集合。
@@ -129,19 +128,52 @@ private:
      * @param error 柜台响应错误，失败时不改变集合。
      * @param isLast 是否为最后一条响应，不影响单条结果。
      */
-    void onUnsubscribed(const std::string& code, const AsterError& error, bool isLast);
+    void onUnsubscribed(const std::string& code, const AsterError& error, bool isLast) override;
 
     /**
      * @brief 清洗原始行情，更新缓存并发布标准行情及各周期的 K 线变化。
      *
-     * @param tick 由应用持有的柜台原始快照，仅在回调期间有效。
+     * @param tick 柜台原始快照，仅在回调期间有效。
      */
-    void onTickReceived(const AsterTick& tick);
+    void onTick(const AsterTick& tick) override;
 
     /**
-     * @brief 完成已经到期的 K 线，不为无行情时段生成空线。
+     * @brief 将柜台通用错误转换为行情错误通知。
+     *
+     * @param error 柜台错误。
+     * @param requestId 请求编号。
+     * @param isLast 是否最后一条。
      */
-    void onTimer();
+    void onError(const AsterError& error, int requestId, bool isLast) override;
+
+    /**
+     * @brief 发布初始状态或资料更新造成的状态变化，重新安排调度。
+     *
+     * @param previous 更新前的市场资料，首次启动时为空。
+     */
+    void initMarketStates(const AsterMarket& previous);
+
+    /**
+     * @brief 为所有品种最近的一次状态变化设置单次定时器。
+     *
+     * @param dateTime 查找变化的起点，不包含该时刻。
+     */
+    void scheduleMarketState(const AsterDateTime& dateTime);
+
+    /**
+     * @brief 按原定生效时间发布状态变化并继续调度。
+     *
+     * @param effectiveTime 状态生效时间。
+     * @param productCodes 同时发生变化的品种编码。
+     */
+    void onMarketStateTimer(const AsterDateTime& effectiveTime, const std::vector<std::string>& productCodes);
+
+    /**
+     * @brief 休市或闭市时结束该品种已到期的 K 线。
+     *
+     * @param event 市场状态通知。
+     */
+    void onMarketState(const AsterMarketStateEvent& event);
 
 private:
     /**
@@ -170,9 +202,9 @@ private:
     AsterMarketEngine& operator=(AsterMarketEngine&&) = delete;
 
 private:
+    AsterEventEngine* m_eventEngine; ///< 借用主循环，负责定时器和事件投递。
     std::unique_ptr<AsterMdApi> m_api; ///< 引擎独占的行情接口。
     AsterMarket m_market; ///< 市场基础资料及行情缓存。
-
 
     std::vector<AsterInterval> m_intervals; ///< 启用的 K 线周期。
     std::unordered_map<std::string, AsterBarBuilderGroup> m_barBuilders; ///< 按标准合约编码管理的构建器组。
@@ -182,6 +214,6 @@ private:
     bool m_subscribing; ///< 等待当前订阅批次结束。
     bool m_unsubscribing; ///< 等待当前退订批次结束。
     bool m_marketChanged; ///< 在途期间资料发生变化，完成后重新核对。
-    std::uint64_t m_timerId; ///< 主循环到期检查定时器编号。
-    bool m_running; ///< 行情引擎是否已启动。
+    std::uint64_t m_timerId; ///< 下一次市场状态变化的定时器编号。
+    bool m_loggedIn; ///< 已收到登录成功通知，可以提交订阅。
 };

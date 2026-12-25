@@ -3,7 +3,9 @@
 #include <chrono>
 #include <vector>
 
+#include "asterdatetimerange.h"
 #include "astertimerange.h"
+#include "astertradingday.h"
 
 /**
  * @brief 品种每日的常规交易时间安排，按日盘和夜盘分组，不判断交易日和节假日。
@@ -53,6 +55,23 @@ public:
      * @return 由当前对象持有的只读引用，对象销毁或重新赋值后不再使用。
      */
     const std::vector<AsterTimeRange>& night() const noexcept;
+
+    /**
+     * @brief 获取最早的日盘开盘时间。
+     *
+     * @return 日盘起始时间，未配置时返回无效时间。
+     */
+    AsterTime dayStart() const noexcept;
+
+    /**
+     * @brief 将日夜盘转换为实际日期时间区间，凌晨夜盘段从夜盘日期的次日开始。
+     *
+     * @param tradingDay 交易日及其对应的夜盘日期。
+     * @param timeZone 交易所时区。
+     *
+     * @return 按开始时间升序排列的左闭右开区间，参数或区间无效时返回空列表。
+     */
+    std::vector<AsterDateTimeRange> sessions(const AsterTradingDay& tradingDay, const AsterTimeZone& timeZone) const;
 
     /**
      * @brief 检查是否配置夜盘。

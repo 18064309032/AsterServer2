@@ -40,9 +40,9 @@ int main()
     trade.setPrice(2500.5);
     trade.setVolume(3);
     trade.setType(Aster::TradeType::Common);
-    trade.setPriceSource(Aster::PriceSource::LastPrice);
-    trade.setSource(Aster::TradeSource::Normal);
-    trade.setTradingRole(Aster::TradingRole::Broker);
+    trade.setPriceSource(AsterTrade::PriceSource::LastPrice);
+    trade.setSource(AsterTrade::Source::Normal);
+    trade.setTradingRole(AsterTrade::TradingRole::Broker);
     trade.setTradingDate(date);
     trade.setTradeTime(time);
     if (!trade.isValid() || trade.isEmpty() || !trade.isBuy() || trade.isSell() ||
@@ -66,9 +66,9 @@ int main()
         trade.price() != 2500.5 ||
         trade.volume() != 3 ||
         trade.type() != Aster::TradeType::Common ||
-        trade.priceSource() != Aster::PriceSource::LastPrice ||
-        trade.source() != Aster::TradeSource::Normal ||
-        trade.tradingRole() != Aster::TradingRole::Broker ||
+        trade.priceSource() != AsterTrade::PriceSource::LastPrice ||
+        trade.source() != AsterTrade::Source::Normal ||
+        trade.tradingRole() != AsterTrade::TradingRole::Broker ||
         trade.tradingDate() != date ||
         trade.tradeTime() != time)
     {
@@ -86,14 +86,14 @@ int main()
         return 1;
     }
     trade = first;
-    trade.setSource(Aster::TradeSource::Query);
+    trade.setSource(AsterTrade::Source::Query);
     trade.setOrderRef("");
     trade.setOrderLocalId("");
     trade.setUserId("");
     trade.setInvestUnitId("");
-    trade.setPriceSource(Aster::PriceSource::Unknown);
-    trade.setTradingRole(Aster::TradingRole::Unknown);
-    if (!trade.isValid() || trade.source() != Aster::TradeSource::Query || first.tradeId() != trade.tradeId())
+    trade.setPriceSource(AsterTrade::PriceSource::Unknown);
+    trade.setTradingRole(AsterTrade::TradingRole::Unknown);
+    if (!trade.isValid() || trade.source() != AsterTrade::Source::Query || first.tradeId() != trade.tradeId())
     {
         std::cerr << "查询回报的缺省字段或成交编号错误\n";
         return 1;
@@ -179,7 +179,7 @@ int main()
         return 1;
     }
     trade = first;
-    trade.setSource(static_cast<Aster::TradeSource>(255));
+    trade.setSource(static_cast<AsterTrade::Source>(255));
     if (trade.isValid())
     {
         std::cerr << "异常字段 Source 未被识别\n";
@@ -200,16 +200,16 @@ int main()
         return 1;
     }
     trade = first;
-    trade.setTradingRole(static_cast<Aster::TradingRole>(-1));
+    trade.setTradingRole(static_cast<AsterTrade::TradingRole>(-1));
     if (trade.isValid())
     {
-        std::cerr << "未拒绝负值枚举 TradingRole\n";
+        std::cerr << "未拒绝负值枚举 AsterTrade::TradingRole\n";
         return 1;
     }
     trade = first;
     trade.clear();
     if (!trade.isEmpty() || trade.isValid() || !std::isnan(trade.price()) || !trade.tradeId().empty() ||
-        !trade.tradeTime().isNull() || trade.source() != Aster::TradeSource::Unknown || !first.isValid())
+        !trade.tradeTime().isNull() || trade.source() != AsterTrade::Source::Unknown || !first.isValid())
     {
         std::cerr << "清空成交或副本独立性错误\n";
         return 1;

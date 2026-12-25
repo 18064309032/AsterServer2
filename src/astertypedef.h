@@ -2,85 +2,12 @@
 
 namespace Aster
 {
-    enum class CtpState
-    {
-        Disconnected, ///< 未启动或已主动断开。
-        Connecting,   ///< 初次连接或等待自动重连。
-        Connected,    ///< 网络已连接，尚未登录或登录失败。
-        LoggingIn,    ///< 已提交登录请求。
-        LoggedIn      ///< 已登录，可以订阅。
-    };
-
-    enum class LoginMode
-    {
-        Trade,    ///< 交易。
-        Transfer  ///< 转账。
-    };
-
     enum class TimeSpec
     {
         LocalTime,
         UTC,
         OffsetFromUTC,
         TimeZone
-    };
-
-    enum class ProductType
-    {
-        Unknown,        ///< 未知类型。
-        Futures,        ///< 期货。
-        FuturesOption,  ///< 期货期权。
-        Combination,    ///< 组合。
-        Spot,           ///< 即期。
-        EFP,            ///< 期转现。
-        SpotOption,     ///< 现货期权。
-        TAS,            ///< TAS 合约。
-        MetalIndex      ///< 金属指数。
-    };
-
-    enum class InstrumentLifePhase
-    {
-        Unknown,    ///< 未知。
-        NotStarted, ///< 尚未开始。
-        Started,    ///< 已开始。
-        Paused,     ///< 暂停。
-        Expired     ///< 已到期。
-    };
-
-    enum class PositionType
-    {
-        Unknown, ///< 未知。
-        Net,     ///< 净持仓。
-        Gross    ///< 综合持仓。
-    };
-
-    enum class PositionDateType
-    {
-        Unknown,    ///< 未知。
-        UseHistory, ///< 区分今昨仓。
-        NoHistory   ///< 不区分今昨仓。
-    };
-
-    enum class BarStatus
-    {
-        Rejected,  ///< 输入无效或不符合合成条件。
-        Ignored,   ///< 快照未发生与合成相关的变化。
-        Started,   ///< 新 K 线开始形成。
-        Updated,   ///< 当前 K 线已更新。
-        Completed  ///< 上一根 K 线完成，同时开始下一根。
-    };
-
-    enum class IntervalUnit
-    {
-        Unknown, ///< 未知单位。
-        Second, ///< 秒。
-        Minute, ///< 分钟。
-        Hour, ///< 小时。
-        Day, ///< 日。
-        Week, ///< 周。
-        Month, ///< 月。
-        Quarter, ///< 季度。
-        Year ///< 年。
     };
 
     enum class Direction
@@ -191,51 +118,6 @@ namespace Aster
         LocalViolation           ///< 本地强平违规持仓。
     };
 
-    enum class OrderStatus
-    {
-        Unknown,               ///< 未知。
-        AllTraded,             ///< 全部成交。
-        PartTradedQueueing,    ///< 部分成交还在队列中。
-        PartTradedNotQueueing, ///< 部分成交不在队列中。
-        NoTradeQueueing,       ///< 未成交还在队列中。
-        NoTradeNotQueueing,    ///< 未成交不在队列中。
-        Canceled,              ///< 撤单。
-        NotTouched,            ///< 尚未触发。
-        Touched                ///< 已触发。
-    };
-
-    enum class OrderSubmitStatus
-    {
-        Unknown,         ///< 未知。
-        InsertSubmitted, ///< 已经提交。
-        CancelSubmitted, ///< 撤单已经提交。
-        ModifySubmitted, ///< 修改已经提交。
-        Accepted,        ///< 已经接受。
-        InsertRejected,  ///< 报单已经被拒绝。
-        CancelRejected,  ///< 撤单已经被拒绝。
-        ModifyRejected   ///< 改单已经被拒绝。
-    };
-
-    enum class OrderSource
-    {
-        Unknown,       ///< 未知。
-        Participant,   ///< 来自参与者。
-        Administrator  ///< 来自管理员。
-    };
-
-    enum class OrderType
-    {
-        Unknown,               ///< 未知。
-        Normal,                ///< 正常。
-        DeriveFromQuote,       ///< 报价衍生。
-        DeriveFromCombination, ///< 组合衍生。
-        Combination,           ///< 组合报单。
-        ConditionalOrder,      ///< 条件单。
-        Swap,                  ///< 互换单。
-        DeriveFromBlockTrade,  ///< 大宗交易成交衍生。
-        DeriveFromEfpTrade     ///< 期转现成交衍生。
-    };
-
     enum class TradeType
     {
         Unknown,            ///< 未知。
@@ -248,50 +130,12 @@ namespace Aster
         SplitCombination    ///< 组合持仓拆分。
     };
 
-    enum class PriceSource
-    {
-        Unknown,   ///< 未知。
-        LastPrice, ///< 前成交价。
-        Buy,       ///< 买委托价。
-        Sell,      ///< 卖委托价。
-        OTC        ///< 场外成交价。
-    };
-
-    enum class TradeSource
-    {
-        Unknown, ///< 未知。
-        Normal,  ///< 交易所普通回报。
-        Query    ///< 查询回报。
-    };
-
-    enum class TradingRole
-    {
-        Unknown, ///< 未知。
-        Broker,  ///< 代理。
-        Host,    ///< 自营。
-        Maker    ///< 做市商。
-    };
-
     enum class PositionDirection
     {
         Unknown, ///< 未知。
         Net,     ///< 净持仓。
         Long,    ///< 多头。
         Short    ///< 空头。
-    };
-
-    enum class PositionDate
-    {
-        Unknown, ///< 未知。
-        Today,   ///< 今日持仓。
-        History  ///< 历史持仓。
-    };
-
-    enum class SpecialPositionType
-    {
-        Unknown, ///< 未知。
-        Common,  ///< 普通持仓明细。
-        TAS      ///< TAS 合约成交产生的标的合约持仓明细。
     };
 
     enum class BusinessType
@@ -314,6 +158,29 @@ namespace Aster
         Unknown, ///< 未知。
         Delete,  ///< 撤单。
         Modify   ///< 改单。
+    };
+
+    enum class BankAccountType
+    {
+        Unknown, ///< 未指定。
+        BankBook, ///< 存折。
+        SavingCard, ///< 储蓄卡。
+        CreditCard ///< 信用卡。
+    };
+
+    enum class BankPasswordFlag
+    {
+        Unknown, ///< 未指定。
+        NoCheck, ///< 不核对。
+        PlainCheck, ///< 明文核对。
+        EncryptedCheck ///< 密文核对。
+    };
+
+    enum class CustomerType
+    {
+        Unknown, ///< 未指定。
+        Person, ///< 自然人。
+        Institution ///< 机构。
     };
 
     enum class IdCardType

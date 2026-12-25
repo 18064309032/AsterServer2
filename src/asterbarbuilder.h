@@ -8,7 +8,6 @@
 #include "astertick.h"
 #include "astertradingcalendar.h"
 #include "astertradinghours.h"
-#include "astertypedef.h"
 
 /**
  * @brief 单合约日内及交易日 K 线合成器。
@@ -24,6 +23,16 @@
 class AsterBarBuilder
 {
     friend class AsterBarBuilderGroup; // 组内试算未提交时，统一更新各周期的操作结果。
+
+public:
+    enum class Status
+    {
+        Rejected,  ///< 输入无效或不符合合成条件。
+        Ignored,   ///< 快照未发生与合成相关的变化。
+        Started,   ///< 新 K 线开始形成。
+        Updated,   ///< 当前 K 线已更新。
+        Completed  ///< 上一根 K 线完成，同时开始下一根。
+    };
 
 public:
     /**
@@ -158,7 +167,7 @@ public:
      *
      * @return 跨周期时返回 Completed，同时创建新线；重复或已封闭时段的快照返回 Ignored。
      */
-    Aster::BarStatus update(const AsterTick& tick);
+    Status update(const AsterTick& tick);
 
     /**
      * @brief 汇总已完成且按时间递增的较小周期 K 线，reset 前不可切换来源周期或混用 Tick。
@@ -167,7 +176,7 @@ public:
      *
      * @return 无效、重叠或跨界时返回 Rejected，重复输入返回 Ignored，产生完成线时返回 Completed。
      */
-    Aster::BarStatus update(const AsterBar& bar);
+    Status update(const AsterBar& bar);
 
     /**
      * @brief 立即完成当前 K 线，禁止重新打开该周期。
@@ -190,7 +199,7 @@ public:
      *
      * @return Completed 表示刚完成一根线，是否同时开启新线由 hasCurrentBar() 判断。
      */
-    Aster::BarStatus status() const noexcept;
+    Status status() const noexcept;
 
     /**
      * @brief 获取正在形成的 K 线。
@@ -338,7 +347,7 @@ private:
      *
      * @return 本次合成结果，拒绝时保留原有进度。
      */
-    Aster::BarStatus aggregate(const AsterBar& input, const AsterDateTime& start, const AsterDateTime& end);
+    Status aggregate(const AsterBar& input, const AsterDateTime& start, const AsterDateTime& end);
 
     /**
      * @brief 校验行情时刻的交易日归属，获取该时段或交易日的起止边界。
@@ -385,5 +394,5 @@ private:
     AsterBar m_previousBar;       ///< 上次接受的源 K 线，用于模式、顺序和重复校验。
     AsterBar m_currentBar;        ///< 正在形成的 K 线。
     AsterBar m_lastBar;           ///< 最近完成的 K 线。
-    Aster::BarStatus m_status;    ///< 本周期最近一次合成操作的结果。
+    Status m_status;    ///< 本周期最近一次合成操作的结果。
 };

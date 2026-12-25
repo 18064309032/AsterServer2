@@ -35,10 +35,10 @@ AsterOrder::AsterOrder()
     , m_originalVolume(0)
     , m_tradedVolume(0)
     , m_remainingVolume(0)
-    , m_status(Aster::OrderStatus::Unknown)
-    , m_submitStatus(Aster::OrderSubmitStatus::Unknown)
-    , m_source(Aster::OrderSource::Unknown)
-    , m_type(Aster::OrderType::Unknown)
+    , m_status(AsterOrder::Status::Unknown)
+    , m_submitStatus(AsterOrder::SubmitStatus::Unknown)
+    , m_source(AsterOrder::Source::Unknown)
+    , m_type(AsterOrder::Type::Unknown)
     , m_sequence(0)
     , m_statusMessage()
     , m_memo()
@@ -361,42 +361,42 @@ void AsterOrder::setRemainingVolume(int remainingVolume) noexcept
     m_remainingVolume = remainingVolume;
 }
 
-Aster::OrderStatus AsterOrder::status() const noexcept
+AsterOrder::Status AsterOrder::status() const noexcept
 {
     return m_status;
 }
 
-void AsterOrder::setStatus(Aster::OrderStatus status) noexcept
+void AsterOrder::setStatus(AsterOrder::Status status) noexcept
 {
     m_status = status;
 }
 
-Aster::OrderSubmitStatus AsterOrder::submitStatus() const noexcept
+AsterOrder::SubmitStatus AsterOrder::submitStatus() const noexcept
 {
     return m_submitStatus;
 }
 
-void AsterOrder::setSubmitStatus(Aster::OrderSubmitStatus submitStatus) noexcept
+void AsterOrder::setSubmitStatus(AsterOrder::SubmitStatus submitStatus) noexcept
 {
     m_submitStatus = submitStatus;
 }
 
-Aster::OrderSource AsterOrder::source() const noexcept
+AsterOrder::Source AsterOrder::source() const noexcept
 {
     return m_source;
 }
 
-void AsterOrder::setSource(Aster::OrderSource source) noexcept
+void AsterOrder::setSource(AsterOrder::Source source) noexcept
 {
     m_source = source;
 }
 
-Aster::OrderType AsterOrder::type() const noexcept
+AsterOrder::Type AsterOrder::type() const noexcept
 {
     return m_type;
 }
 
-void AsterOrder::setType(Aster::OrderType type) noexcept
+void AsterOrder::setType(AsterOrder::Type type) noexcept
 {
     m_type = type;
 }
@@ -513,11 +513,11 @@ bool AsterOrder::isValid() const noexcept
         m_volumeCondition <= Aster::VolumeCondition::Unknown || m_volumeCondition > Aster::VolumeCondition::All ||
         m_contingentCondition < Aster::ContingentCondition::Unknown || m_contingentCondition > Aster::ContingentCondition::BidPriceLesserEqualStopPrice ||
         m_forceCloseReason < Aster::ForceCloseReason::Unknown || m_forceCloseReason > Aster::ForceCloseReason::LocalViolation ||
-        m_status < Aster::OrderStatus::Unknown || m_status > Aster::OrderStatus::Touched ||
-        m_submitStatus < Aster::OrderSubmitStatus::Unknown || m_submitStatus > Aster::OrderSubmitStatus::ModifyRejected ||
-        m_source < Aster::OrderSource::Unknown || m_source > Aster::OrderSource::Administrator ||
-        m_type < Aster::OrderType::Unknown || m_type > Aster::OrderType::DeriveFromEfpTrade ||
-        (m_status == Aster::OrderStatus::Unknown && m_submitStatus == Aster::OrderSubmitStatus::Unknown))
+        m_status < AsterOrder::Status::Unknown || m_status > AsterOrder::Status::Touched ||
+        m_submitStatus < AsterOrder::SubmitStatus::Unknown || m_submitStatus > AsterOrder::SubmitStatus::ModifyRejected ||
+        m_source < AsterOrder::Source::Unknown || m_source > AsterOrder::Source::Administrator ||
+        m_type < AsterOrder::Type::Unknown || m_type > AsterOrder::Type::DeriveFromEfpTrade ||
+        (m_status == AsterOrder::Status::Unknown && m_submitStatus == AsterOrder::SubmitStatus::Unknown))
     {
         return false;
     }
@@ -539,25 +539,25 @@ bool AsterOrder::isValid() const noexcept
     }
     if (isRejected())
     {
-        return m_tradedVolume == 0 && (m_status == Aster::OrderStatus::Canceled ||
-                                        m_status == Aster::OrderStatus::Unknown ||
-                                        m_status == Aster::OrderStatus::NoTradeNotQueueing);
+        return m_tradedVolume == 0 && (m_status == AsterOrder::Status::Canceled ||
+                                        m_status == AsterOrder::Status::Unknown ||
+                                        m_status == AsterOrder::Status::NoTradeNotQueueing);
     }
     switch (m_status)
     {
-    case Aster::OrderStatus::AllTraded:
+    case AsterOrder::Status::AllTraded:
         return m_tradedVolume == m_originalVolume;
-    case Aster::OrderStatus::PartTradedQueueing:
+    case AsterOrder::Status::PartTradedQueueing:
         return m_tradedVolume > 0 && m_remainingVolume == m_originalVolume - m_tradedVolume &&
                m_remainingVolume > 0;
-    case Aster::OrderStatus::PartTradedNotQueueing:
+    case AsterOrder::Status::PartTradedNotQueueing:
         return m_tradedVolume > 0 && m_tradedVolume < m_originalVolume;
-    case Aster::OrderStatus::NoTradeQueueing:
+    case AsterOrder::Status::NoTradeQueueing:
         return m_tradedVolume == 0 && m_remainingVolume == m_originalVolume;
-    case Aster::OrderStatus::NoTradeNotQueueing:
-    case Aster::OrderStatus::NotTouched:
+    case AsterOrder::Status::NoTradeNotQueueing:
+    case AsterOrder::Status::NotTouched:
         return m_tradedVolume == 0;
-    case Aster::OrderStatus::Canceled:
+    case AsterOrder::Status::Canceled:
         return m_tradedVolume < m_originalVolume;
     default:
         return true;
@@ -577,8 +577,8 @@ bool AsterOrder::isEmpty() const noexcept
            m_contingentCondition == Aster::ContingentCondition::Unknown && std::isnan(m_stopPrice) &&
            m_forceCloseReason == Aster::ForceCloseReason::Unknown && !m_autoSuspend && !m_userForceClose &&
            !m_swapOrder && m_originalVolume == 0 && m_tradedVolume == 0 && m_remainingVolume == 0 &&
-           m_status == Aster::OrderStatus::Unknown && m_submitStatus == Aster::OrderSubmitStatus::Unknown &&
-           m_source == Aster::OrderSource::Unknown && m_type == Aster::OrderType::Unknown &&
+           m_status == AsterOrder::Status::Unknown && m_submitStatus == AsterOrder::SubmitStatus::Unknown &&
+           m_source == AsterOrder::Source::Unknown && m_type == AsterOrder::Type::Unknown &&
            m_sequence == 0 && m_statusMessage.empty() && m_memo.empty() && m_tradingDate.isNull() &&
            m_insertTime.isNull() && m_activeTime.isNull() && m_suspendTime.isNull() &&
            m_updateTime.isNull() && m_cancelTime.isNull();
@@ -626,45 +626,45 @@ bool AsterOrder::isMarketPrice() const noexcept
 
 bool AsterOrder::isActive() const noexcept
 {
-    return !isRejected() && (m_status == Aster::OrderStatus::NoTradeQueueing ||
-                             m_status == Aster::OrderStatus::PartTradedQueueing ||
-                             m_status == Aster::OrderStatus::NotTouched || m_status == Aster::OrderStatus::Touched);
+    return !isRejected() && (m_status == AsterOrder::Status::NoTradeQueueing ||
+                             m_status == AsterOrder::Status::PartTradedQueueing ||
+                             m_status == AsterOrder::Status::NotTouched || m_status == AsterOrder::Status::Touched);
 }
 
 bool AsterOrder::isCompleted() const noexcept
 {
     return isRejected() || isAllTraded() || isCanceled() ||
-           m_status == Aster::OrderStatus::PartTradedNotQueueing ||
-           m_status == Aster::OrderStatus::NoTradeNotQueueing;
+           m_status == AsterOrder::Status::PartTradedNotQueueing ||
+           m_status == AsterOrder::Status::NoTradeNotQueueing;
 }
 
 bool AsterOrder::isAllTraded() const noexcept
 {
-    return m_status == Aster::OrderStatus::AllTraded;
+    return m_status == AsterOrder::Status::AllTraded;
 }
 
 bool AsterOrder::isPartiallyTraded() const noexcept
 {
-    return m_status == Aster::OrderStatus::PartTradedQueueing ||
-           m_status == Aster::OrderStatus::PartTradedNotQueueing;
+    return m_status == AsterOrder::Status::PartTradedQueueing ||
+           m_status == AsterOrder::Status::PartTradedNotQueueing;
 }
 
 bool AsterOrder::isCanceled() const noexcept
 {
-    return m_status == Aster::OrderStatus::Canceled && !isRejected();
+    return m_status == AsterOrder::Status::Canceled && !isRejected();
 }
 
 bool AsterOrder::isRejected() const noexcept
 {
-    return m_submitStatus == Aster::OrderSubmitStatus::InsertRejected;
+    return m_submitStatus == AsterOrder::SubmitStatus::InsertRejected;
 }
 
 bool AsterOrder::isCancelable() const noexcept
 {
     if (!isValid() || !isActive() || m_remainingVolume == 0 ||
-        m_submitStatus == Aster::OrderSubmitStatus::InsertSubmitted ||
-        m_submitStatus == Aster::OrderSubmitStatus::CancelSubmitted ||
-        m_submitStatus == Aster::OrderSubmitStatus::ModifySubmitted)
+        m_submitStatus == AsterOrder::SubmitStatus::InsertSubmitted ||
+        m_submitStatus == AsterOrder::SubmitStatus::CancelSubmitted ||
+        m_submitStatus == AsterOrder::SubmitStatus::ModifySubmitted)
     {
         return false;
     }

@@ -12,6 +12,14 @@
 class AsterPosition
 {
 public:
+    enum class DateType
+    {
+        Unknown, ///< 未知。
+        Today,   ///< 今日持仓。
+        History  ///< 历史持仓。
+    };
+
+public:
     /**
      * @brief 创建标识为空、枚举未知、数量为零的空持仓。
      */
@@ -121,14 +129,14 @@ public:
      *
      * @return 持仓日期类别。
      */
-    Aster::PositionDate positionDate() const noexcept;
+    DateType positionDate() const noexcept;
 
     /**
      * @brief 设置持仓日期类别。
      *
      * @param positionDate 持仓日期类别。
      */
-    void setPositionDate(Aster::PositionDate positionDate) noexcept;
+    void setPositionDate(DateType positionDate) noexcept;
 
     /**
      * @brief 获取当前持仓数量。
@@ -734,7 +742,7 @@ private:
 
     Aster::PositionDirection m_direction;      ///< 持仓方向
     Aster::HedgeFlag m_hedgeFlag;              ///< 投机套保标志
-    Aster::PositionDate m_positionDate;        ///< 持仓日期类别
+    DateType m_positionDate;        ///< 持仓日期类别
 
     int m_volume;                              ///< 当前持仓数量
     int m_yesterdayVolume;                     ///< 上日持仓数量

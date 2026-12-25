@@ -12,6 +12,31 @@
 class AsterTrade
 {
 public:
+    enum class PriceSource
+    {
+        Unknown,   ///< 未知。
+        LastPrice, ///< 前成交价。
+        Buy,       ///< 买委托价。
+        Sell,      ///< 卖委托价。
+        OTC        ///< 场外成交价。
+    };
+
+    enum class Source
+    {
+        Unknown, ///< 未知。
+        Normal,  ///< 交易所普通回报。
+        Query    ///< 查询回报。
+    };
+
+    enum class TradingRole
+    {
+        Unknown, ///< 未知。
+        Broker,  ///< 代理。
+        Host,    ///< 自营。
+        Maker    ///< 做市商。
+    };
+
+public:
     /**
      * @brief 创建空成交，价格为 NaN，数量为零，枚举均为未知。
      */
@@ -289,42 +314,42 @@ public:
      *
      * @return 成交价来源。
      */
-    Aster::PriceSource priceSource() const noexcept;
+    PriceSource priceSource() const noexcept;
 
     /**
      * @brief 设置成交价来源。
      *
      * @param priceSource 成交价来源。
      */
-    void setPriceSource(Aster::PriceSource priceSource) noexcept;
+    void setPriceSource(PriceSource priceSource) noexcept;
 
     /**
      * @brief 获取成交来源。
      *
      * @return 成交来源。
      */
-    Aster::TradeSource source() const noexcept;
+    Source source() const noexcept;
 
     /**
      * @brief 设置成交来源。
      *
      * @param source 成交来源。
      */
-    void setSource(Aster::TradeSource source) noexcept;
+    void setSource(Source source) noexcept;
 
     /**
      * @brief 获取交易角色。
      *
      * @return 交易角色。
      */
-    Aster::TradingRole tradingRole() const noexcept;
+    TradingRole tradingRole() const noexcept;
 
     /**
      * @brief 设置交易角色。
      *
      * @param tradingRole 交易角色。
      */
-    void setTradingRole(Aster::TradingRole tradingRole) noexcept;
+    void setTradingRole(TradingRole tradingRole) noexcept;
 
     /**
      * @brief 获取交易日。
@@ -459,9 +484,9 @@ private:
     int m_volume;                            ///< 本次成交手数
 
     Aster::TradeType m_type;                 ///< 成交类型
-    Aster::PriceSource m_priceSource;        ///< 成交价来源
-    Aster::TradeSource m_source;             ///< 成交来源
-    Aster::TradingRole m_tradingRole;        ///< 交易角色
+    PriceSource m_priceSource;        ///< 成交价来源
+    Source m_source;             ///< 成交来源
+    TradingRole m_tradingRole;        ///< 交易角色
 
     AsterDate m_tradingDate;                 ///< 交易日
     AsterDateTime m_tradeTime;               ///< 实际成交时间

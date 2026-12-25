@@ -16,15 +16,11 @@ int main()
         std::cerr << "初始状态错误\n";
         return 1;
     }
-    item.setBrokerId("B1");
-    item.setInvestorId("I1");
-    item.setUserId("U1");
     item.setAccountId("001");
     item.setInvestUnitId("unit");
     item.setExchangeCode("CZCE");
-    item.setInstrumentCode("MA2705");
+    item.setNativeInstrumentCode("MA705");
     item.setOrderRef("000001");
-    item.setRequestId(3);
     item.setCurrency("CNY");
     item.setClientId("C1");
     item.setBusinessUnit("unit");
@@ -49,15 +45,11 @@ int main()
     item.setIpAddress("192.0.2.1");
     item.setSessionRequestSequence(5);
     if (!item.isValid() || item.isEmpty() ||
-        item.brokerId() != "B1" ||
-        item.investorId() != "I1" ||
-        item.userId() != "U1" ||
         item.accountId() != "001" ||
         item.investUnitId() != "unit" ||
         item.exchangeCode() != "CZCE" ||
-        item.instrumentCode() != "MA2705" ||
+        item.nativeInstrumentCode() != "MA705" ||
         item.orderRef() != "000001" ||
-        item.requestId() != 3 ||
         item.currency() != "CNY" ||
         item.clientId() != "C1" ||
         item.businessUnit() != "unit" ||
@@ -131,10 +123,10 @@ int main()
         return 1;
     }
     item = original;
-    item.setBrokerId("  ");
+    item.setNativeInstrumentCode("  ");
     if (item.isValid())
     {
-        std::cerr << "异常字段 BrokerId 未识别\n";
+        std::cerr << "异常字段 NativeInstrumentCode 未识别\n";
         return 1;
     }
     item = original;

@@ -15,7 +15,7 @@ int main()
     const AsterTradingHours hours(std::vector<AsterTimeRange>{AsterTimeRange(AsterTime(9, 0), AsterTime(11, 30))},
                                   std::vector<AsterTimeRange>{AsterTimeRange(AsterTime(21, 0), AsterTime(2, 30))});
     const AsterTradingHours dayOnly(hours.day());
-    const Aster::ProductType futures = Aster::ProductType::Futures;
+    const AsterProduct::Type futures = AsterProduct::Type::Futures;
     AsterProduct product;
     {
         std::string source = exchange;
@@ -23,7 +23,7 @@ int main()
         std::string code("au");
         std::string name("黄金");
         std::string currency("CNY");
-        if (product.isValid() || product.type() != Aster::ProductType::Unknown)
+        if (product.isValid() || product.type() != AsterProduct::Type::Unknown)
         {
             std::cerr << "默认品种状态错误\n";
             return 1;
@@ -125,13 +125,13 @@ int main()
         return 1;
     }
 
-    item.setType(Aster::ProductType::Spot);
+    item.setType(AsterProduct::Type::Spot);
     if (!item.isValid() || item == product)
     {
         std::cerr << "setType 修改或比较失败\n";
         return 1;
     }
-    item.setType(Aster::ProductType::Unknown);
+    item.setType(AsterProduct::Type::Unknown);
     if (item.isValid())
     {
         std::cerr << "setType 未识别非法值\n";
@@ -182,9 +182,9 @@ int main()
         return 1;
     }
 
-    for (const Aster::ProductType type : {futures, Aster::ProductType::FuturesOption, Aster::ProductType::Combination,
-                                          Aster::ProductType::Spot, Aster::ProductType::EFP, Aster::ProductType::SpotOption,
-                                          Aster::ProductType::TAS, Aster::ProductType::MetalIndex})
+    for (const AsterProduct::Type type : {futures, AsterProduct::Type::FuturesOption, AsterProduct::Type::Combination,
+                                          AsterProduct::Type::Spot, AsterProduct::Type::EFP, AsterProduct::Type::SpotOption,
+                                          AsterProduct::Type::TAS, AsterProduct::Type::MetalIndex})
     {
         item.setType(type);
         if (!item.isValid() || item.type() != type)
@@ -194,14 +194,14 @@ int main()
         }
     }
     item = product;
-    item.setType(static_cast<Aster::ProductType>(-1));
+    item.setType(static_cast<AsterProduct::Type>(-1));
     if (item.isValid())
     {
-        std::cerr << "未拒绝负值枚举 ProductType\n";
+        std::cerr << "未拒绝负值枚举 AsterProduct::Type\n";
         return 1;
     }
     item = product;
-    item.setType(static_cast<Aster::ProductType>(255));
+    item.setType(static_cast<AsterProduct::Type>(255));
     if (item.isValid())
     {
         std::cerr << "未识别未知枚举值\n";

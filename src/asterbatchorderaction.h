@@ -1,0 +1,153 @@
+#pragma once
+
+#include <string>
+
+
+
+/**
+ * @brief 交易所范围内的批量撤单。
+ */
+class AsterBatchOrderAction
+{
+public:
+    /**
+     * @brief 创建默认对象。
+     */
+    AsterBatchOrderAction();
+
+    /**
+     * @brief 设置主要字段，未提供的字段保持默认值，提交前检查 isValid。
+     *
+     * @param exchangeCode 交易所代码。
+     * @param frontId 前置编号。
+     * @param sessionId 会话编号。
+     */
+    AsterBatchOrderAction(const std::string& exchangeCode, int frontId, int sessionId);
+
+public:
+    /**
+     * @brief 读取报单操作引用。
+     *
+     * @return 当前字段值。
+     */
+    int orderActionRef() const noexcept;
+
+    /**
+     * @brief 设置报单操作引用。
+     *
+     * @param orderActionRef 报单操作引用。
+     */
+    void setOrderActionRef(int orderActionRef) noexcept;
+
+    /**
+     * @brief 读取前置编号。
+     *
+     * @return 当前字段值。
+     */
+    int frontId() const noexcept;
+
+    /**
+     * @brief 设置前置编号。
+     *
+     * @param frontId 前置编号。
+     */
+    void setFrontId(int frontId) noexcept;
+
+    /**
+     * @brief 读取会话编号。
+     *
+     * @return 当前字段值。
+     */
+    int sessionId() const noexcept;
+
+    /**
+     * @brief 设置会话编号。
+     *
+     * @param sessionId 会话编号。
+     */
+    void setSessionId(int sessionId) noexcept;
+
+    /**
+     * @brief 读取交易所代码。
+     *
+     * @return 当前对象持有的只读引用。
+     */
+    const std::string& exchangeCode() const noexcept;
+
+    /**
+     * @brief 设置交易所代码。
+     *
+     * @param exchangeCode 交易所代码，最多 8 字节。
+     */
+    void setExchangeCode(const std::string& exchangeCode);
+
+    /**
+     * @brief 读取投资单元代码。
+     *
+     * @return 当前对象持有的只读引用。
+     */
+    const std::string& investUnitId() const noexcept;
+
+    /**
+     * @brief 设置投资单元代码。
+     *
+     * @param investUnitId 投资单元代码，最多 16 字节。
+     */
+    void setInvestUnitId(const std::string& investUnitId);
+
+    /**
+     * @brief 读取Mac地址。
+     *
+     * @return 当前对象持有的只读引用。
+     */
+    const std::string& macAddress() const noexcept;
+
+    /**
+     * @brief 设置Mac地址。
+     *
+     * @param macAddress Mac地址，最多 20 字节。
+     */
+    void setMacAddress(const std::string& macAddress);
+
+    /**
+     * @brief 读取IP地址。
+     *
+     * @return 当前对象持有的只读引用。
+     */
+    const std::string& ipAddress() const noexcept;
+
+    /**
+     * @brief 设置IP地址。
+     *
+     * @param ipAddress IP地址，最多 32 字节。
+     */
+    void setIpAddress(const std::string& ipAddress);
+
+    /**
+     * @brief 检查字段、枚举及跨字段约束。不判断柜台权限或交易准入。
+     *
+     * @return 本地格式和业务约束均满足时返回 true。
+     */
+    bool isValid() const noexcept;
+
+    /**
+     * @brief 判断所有字段是否仍取默认值。
+     *
+     * @return 全部字段与默认构造一致时返回 true。
+     */
+    bool isEmpty() const noexcept;
+
+    /**
+     * @brief 清除本次数据并恢复默认状态。
+     */
+    void clear();
+
+private:
+    int m_orderActionRef; ///< 报单操作引用。
+    int m_frontId; ///< 前置编号。
+    int m_sessionId; ///< 会话编号。
+    std::string m_exchangeCode; ///< 交易所代码。
+    std::string m_investUnitId; ///< 投资单元代码。
+    std::string m_macAddress; ///< Mac地址。
+    std::string m_ipAddress; ///< IP地址。
+};

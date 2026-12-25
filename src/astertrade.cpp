@@ -23,9 +23,9 @@ AsterTrade::AsterTrade()
     , m_price(std::numeric_limits<double>::quiet_NaN())
     , m_volume(0)
     , m_type(Aster::TradeType::Unknown)
-    , m_priceSource(Aster::PriceSource::Unknown)
-    , m_source(Aster::TradeSource::Unknown)
-    , m_tradingRole(Aster::TradingRole::Unknown)
+    , m_priceSource(AsterTrade::PriceSource::Unknown)
+    , m_source(AsterTrade::Source::Unknown)
+    , m_tradingRole(AsterTrade::TradingRole::Unknown)
     , m_tradingDate()
     , m_tradeTime()
 {
@@ -221,32 +221,32 @@ void AsterTrade::setType(Aster::TradeType type) noexcept
     m_type = type;
 }
 
-Aster::PriceSource AsterTrade::priceSource() const noexcept
+AsterTrade::PriceSource AsterTrade::priceSource() const noexcept
 {
     return m_priceSource;
 }
 
-void AsterTrade::setPriceSource(Aster::PriceSource priceSource) noexcept
+void AsterTrade::setPriceSource(AsterTrade::PriceSource priceSource) noexcept
 {
     m_priceSource = priceSource;
 }
 
-Aster::TradeSource AsterTrade::source() const noexcept
+AsterTrade::Source AsterTrade::source() const noexcept
 {
     return m_source;
 }
 
-void AsterTrade::setSource(Aster::TradeSource source) noexcept
+void AsterTrade::setSource(AsterTrade::Source source) noexcept
 {
     m_source = source;
 }
 
-Aster::TradingRole AsterTrade::tradingRole() const noexcept
+AsterTrade::TradingRole AsterTrade::tradingRole() const noexcept
 {
     return m_tradingRole;
 }
 
-void AsterTrade::setTradingRole(Aster::TradingRole tradingRole) noexcept
+void AsterTrade::setTradingRole(AsterTrade::TradingRole tradingRole) noexcept
 {
     m_tradingRole = tradingRole;
 }
@@ -282,9 +282,9 @@ bool AsterTrade::isValid() const noexcept
         m_offsetFlag <= Aster::OffsetFlag::Unknown || m_offsetFlag > Aster::OffsetFlag::LocalForceClose ||
         m_hedgeFlag <= Aster::HedgeFlag::Unknown || m_hedgeFlag > Aster::HedgeFlag::HedgeSpec ||
         m_type <= Aster::TradeType::Unknown || m_type > Aster::TradeType::SplitCombination ||
-        m_priceSource < Aster::PriceSource::Unknown || m_priceSource > Aster::PriceSource::OTC ||
-        m_source <= Aster::TradeSource::Unknown || m_source > Aster::TradeSource::Query ||
-        m_tradingRole < Aster::TradingRole::Unknown || m_tradingRole > Aster::TradingRole::Maker)
+        m_priceSource < AsterTrade::PriceSource::Unknown || m_priceSource > AsterTrade::PriceSource::OTC ||
+        m_source <= AsterTrade::Source::Unknown || m_source > AsterTrade::Source::Query ||
+        m_tradingRole < AsterTrade::TradingRole::Unknown || m_tradingRole > AsterTrade::TradingRole::Maker)
     {
         return false;
     }
@@ -300,8 +300,8 @@ bool AsterTrade::isEmpty() const noexcept
            m_sequence == 0 && m_settlementId == 0 && m_direction == Aster::Direction::Unknown &&
            m_offsetFlag == Aster::OffsetFlag::Unknown && m_hedgeFlag == Aster::HedgeFlag::Unknown &&
            std::isnan(m_price) && m_volume == 0 && m_type == Aster::TradeType::Unknown &&
-           m_priceSource == Aster::PriceSource::Unknown && m_source == Aster::TradeSource::Unknown &&
-           m_tradingRole == Aster::TradingRole::Unknown && m_tradingDate.isNull() &&
+           m_priceSource == AsterTrade::PriceSource::Unknown && m_source == AsterTrade::Source::Unknown &&
+           m_tradingRole == AsterTrade::TradingRole::Unknown && m_tradingDate.isNull() &&
            m_tradeTime.isNull();
 }
 

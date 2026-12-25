@@ -3,13 +3,36 @@
 #include <string>
 
 #include "asterdate.h"
-#include "astertypedef.h"
 
 /**
  * @brief 普通期货合约，按值保存品种编码和原生编码，标准编码由品种及交割年月决定。
  */
 class AsterInstrument
 {
+public:
+    enum class LifePhase
+    {
+        Unknown,    ///< 未知。
+        NotStarted, ///< 尚未开始。
+        Started,    ///< 已开始。
+        Paused,     ///< 暂停。
+        Expired     ///< 已到期。
+    };
+
+    enum class PositionType
+    {
+        Unknown, ///< 未知。
+        Net,     ///< 净持仓。
+        Gross    ///< 综合持仓。
+    };
+
+    enum class PositionDateType
+    {
+        Unknown,    ///< 未知。
+        UseHistory, ///< 区分今昨仓。
+        NoHistory   ///< 不区分今昨仓。
+    };
+
 public:
     /**
      * @brief 创建尚未设置品种、原生编码及交割年月的无效合约。
@@ -253,16 +276,16 @@ public:
     /**
      * @brief 获取合约生命周期阶段。
      *
-     * @return 当前值，默认为 Aster::InstrumentLifePhase::Unknown。
+     * @return 当前值，默认为 LifePhase::Unknown。
      */
-    Aster::InstrumentLifePhase lifePhase() const noexcept;
+    LifePhase lifePhase() const noexcept;
 
     /**
      * @brief 设置合约生命周期阶段。
      *
      * @param lifePhase 合约生命周期阶段。
      */
-    void setLifePhase(Aster::InstrumentLifePhase lifePhase) noexcept;
+    void setLifePhase(LifePhase lifePhase) noexcept;
 
     /**
      * @brief 获取接口报告的当前交易标志。
@@ -281,30 +304,30 @@ public:
     /**
      * @brief 获取持仓类型。
      *
-     * @return 当前值，默认为 Aster::PositionType::Unknown。
+     * @return 当前值，默认为 PositionType::Unknown。
      */
-    Aster::PositionType positionType() const noexcept;
+    PositionType positionType() const noexcept;
 
     /**
      * @brief 设置持仓类型。
      *
      * @param positionType 持仓类型。
      */
-    void setPositionType(Aster::PositionType positionType) noexcept;
+    void setPositionType(PositionType positionType) noexcept;
 
     /**
      * @brief 获取持仓日期类型。
      *
-     * @return 当前值，默认为 Aster::PositionDateType::Unknown。
+     * @return 当前值，默认为 PositionDateType::Unknown。
      */
-    Aster::PositionDateType positionDateType() const noexcept;
+    PositionDateType positionDateType() const noexcept;
 
     /**
      * @brief 设置持仓日期类型。
      *
      * @param positionDateType 持仓日期类型。
      */
-    void setPositionDateType(Aster::PositionDateType positionDateType) noexcept;
+    void setPositionDateType(PositionDateType positionDateType) noexcept;
 
     /**
      * @brief 获取接口提供的多头保证金率。
@@ -455,10 +478,10 @@ private:
     AsterDate m_expireDate; ///< 到期日
     AsterDate m_startDeliveryDate; ///< 开始交割日
     AsterDate m_endDeliveryDate; ///< 结束交割日
-    Aster::InstrumentLifePhase m_lifePhase; ///< 合约生命周期阶段
+    LifePhase m_lifePhase; ///< 合约生命周期阶段
     bool m_trading; ///< 接口报告的当前交易标志
-    Aster::PositionType m_positionType; ///< 持仓类型
-    Aster::PositionDateType m_positionDateType; ///< 持仓日期类型
+    PositionType m_positionType; ///< 持仓类型
+    PositionDateType m_positionDateType; ///< 持仓日期类型
     double m_longMarginRatio; ///< 接口提供的多头保证金率
     double m_shortMarginRatio; ///< 接口提供的空头保证金率
     bool m_maxMarginSide; ///< 是否采用大额单边保证金算法

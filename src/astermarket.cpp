@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <functional>
 #include <unordered_set>
 #include <utility>
 
@@ -85,7 +87,7 @@ bool AsterMarket::updateProduct(const AsterProduct& product)
     {
         return false;
     }
-    if (product.type() != Aster::ProductType::Futures && instrumentCount(product.code()) != 0)
+    if (product.type() != AsterProduct::Type::Futures && instrumentCount(product.code()) != 0)
     {
         return false;
     }
@@ -169,7 +171,7 @@ std::size_t AsterMarket::productCount(const std::string& exchangeCode) const
 bool AsterMarket::addInstrument(const AsterInstrument& instrument)
 {
     const AsterProduct* parent = product(instrument);
-    if (!instrument.isValid() || !parent || parent->type() != Aster::ProductType::Futures)
+    if (!instrument.isValid() || !parent || parent->type() != AsterProduct::Type::Futures)
     {
         return false;
     }
@@ -379,6 +381,105 @@ std::size_t AsterMarket::tradingCalendarCount() const
 bool AsterMarket::containsTradingCalendar(const std::string& exchangeCode) const
 {
     return m_tradingCalendars.contains(exchangeCode);
+}
+
+AsterMarket::State AsterMarket::state(const std::string& productCode, const AsterDateTime& dateTime) const
+{
+    const AsterProduct* item = product(productCode);
+    return item ? state(*item, dateTime) : State::Closed;
+}
+
+AsterMarket::State AsterMarket::state(const AsterProduct& product, const AsterDateTime& dateTime) const
+{
+    return stateAndNextTime(product, dateTime).first;
+}
+
+AsterDateTime AsterMarket::nextStateTime(const std::string& productCode, const AsterDateTime& dateTime) const
+{
+    const AsterProduct* item = product(productCode);
+    return item ? nextStateTime(*item, dateTime) : AsterDateTime();
+}
+
+AsterDateTime AsterMarket::nextStateTime(const AsterProduct& product, const AsterDateTime& dateTime) const
+{
+    return stateAndNextTime(product, dateTime).second;
+}
+
+std::pair<AsterDateTime, std::vector<std::string>> AsterMarket::nextStateChange(const AsterDateTime& dateTime) const
+{
+    AsterDateTime earliest;
+    std::vector<std::string> codes;
+    for (const std::pair<const std::string, AsterProduct>& entry : m_products)
+    {
+        const AsterDateTime next = nextStateTime(entry.second, dateTime);
+        if (!next.isValid())
+        {
+            continue;
+        }
+        if (!earliest.isValid() || next < earliest)
+        {
+            earliest = next;
+            codes.clear();
+        }
+        if (next == earliest)
+        {
+            codes.push_back(entry.first);
+        }
+    }
+    return {earliest, std::move(codes)};
+}
+
+std::pair<AsterMarket::State, AsterDateTime> AsterMarket::stateAndNextTime(
+    const AsterProduct& product, const AsterDateTime& dateTime) const
+{
+    const AsterExchange* venue = exchange(product);
+    const AsterTradingCalendar* calendar = tradingCalendar(product.exchangeCode());
+    const AsterTradingHours& hours = product.tradingHours();
+    if (!venue || !calendar || !hours.isValid() || !dateTime.isValid())
+    {
+        return {State::Closed, AsterDateTime()};
+    }
+
+    const AsterTimeZone& zone = venue->timeZone();
+    const AsterDate date = dateTime.toTimeZone(zone).date();
+    const std::vector<AsterTradingDay>& days = calendar->tradingDays();
+    // 从前一自然日开始，包含跨午夜延续至查询日的时段。
+    std::vector<AsterTradingDay>::const_iterator day =
+        std::ranges::lower_bound(days, date.addDays(-1), std::ranges::less(), &AsterTradingDay::date);
+    AsterDateTime close;
+    for (; day != days.end(); ++day)
+    {
+        const std::vector<AsterDateTimeRange> sessions = hours.sessions(*day, zone);
+        const AsterDateTimeRange* previous = nullptr;
+        for (const AsterDateTimeRange& session : sessions)
+        {
+            if (session.end() <= dateTime)
+            {
+                previous = &session;
+                continue;
+            }
+            if (close.isValid())
+            {
+                if (session.start() > close)
+                {
+                    return {State::Open, close};
+                }
+                close = std::max(close, session.end());
+            }
+            else if (session.contains(dateTime))
+            {
+                close = session.end();
+            }
+            else
+            {
+                // 只有同一交易日的同一盘内才存在休市间歇。
+                const bool sameSession = previous &&
+                    hours.isNightSession(previous->start().time()) == hours.isNightSession(session.start().time());
+                return {sameSession ? State::Break : State::Closed, session.start()};
+            }
+        }
+    }
+    return {close.isValid() ? State::Open : State::Closed, close};
 }
 
 bool AsterMarket::updateTick(const AsterTick& tick)

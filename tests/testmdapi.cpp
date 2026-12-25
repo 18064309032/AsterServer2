@@ -5,6 +5,7 @@ TestMdApi::TestMdApi()
     , m_requestId(0)
     , m_loginStatus(0)
     , m_released(false)
+    , m_startup()
     , m_requests()
 {
 }
@@ -34,6 +35,18 @@ const std::string& TestMdApi::requests() const
     return m_requests;
 }
 
+void TestMdApi::beginStartup(const char* path, bool udp, bool multicast)
+{
+    m_startup = path;
+    m_startup += udp ? "|udp" : "|tcp";
+    m_startup += multicast ? "|multicast" : "|unicast";
+}
+
+const std::string& TestMdApi::startup() const
+{
+    return m_startup;
+}
+
 TestMdApi& TestMdApi::instance()
 {
     static TestMdApi session;
@@ -47,6 +60,7 @@ void TestMdApi::Release()
 
 void TestMdApi::Init()
 {
+    m_startup += "|init";
     m_released = false;
 }
 
@@ -57,23 +71,30 @@ int TestMdApi::Join()
 
 const char* TestMdApi::GetTradingDay()
 {
-    return "";
+    return "20270105";
 }
 
-void TestMdApi::RegisterFront(char*)
+void TestMdApi::RegisterFront(char* address)
 {
+    m_startup += std::string("|front=") + address;
 }
 
-void TestMdApi::RegisterNameServer(char*)
+void TestMdApi::RegisterNameServer(char* address)
 {
+    m_startup += std::string("|name=") + address;
 }
 
-void TestMdApi::RegisterFensUserInfo(CThostFtdcFensUserInfoField*)
+void TestMdApi::RegisterFensUserInfo(CThostFtdcFensUserInfoField* user)
 {
+    m_startup += std::string("|fens=") + user->BrokerID + "," + user->UserID + "," + user->LoginMode;
 }
 
 void TestMdApi::RegisterSpi(CThostFtdcMdSpi* spi)
 {
+    if (spi)
+    {
+        m_startup += "|spi";
+    }
     m_spi = spi;
 }
 
@@ -108,14 +129,16 @@ int TestMdApi::ReqUserLogin(CThostFtdcReqUserLoginField* request, int requestId)
         std::string(request->Password) == "test" ? 0 : -2;
 }
 
-int TestMdApi::ReqUserLogout(CThostFtdcUserLogoutField*, int)
+int TestMdApi::ReqUserLogout(CThostFtdcUserLogoutField* request, int requestId)
 {
-    return -1;
+    m_requestId = requestId;
+    return std::string(request->BrokerID) == "9999" && std::string(request->UserID) == "user" ? 0 : -2;
 }
 
-int TestMdApi::ReqQryMulticastInstrument(CThostFtdcQryMulticastInstrumentField*, int)
+int TestMdApi::ReqQryMulticastInstrument(CThostFtdcQryMulticastInstrumentField* request, int requestId)
 {
-    return -1;
+    m_requestId = requestId;
+    return request->TopicID == 8 && std::string(request->InstrumentID) == "MA705" ? 0 : -3;
 }
 
 int TestMdApi::record(char operation, char** codes, int count)
@@ -131,11 +154,16 @@ int TestMdApi::record(char operation, char** codes, int count)
 /**
  * @brief 仅测试目标提供 SDK 工厂实现。
  *
- * @return 离线会话。
+ * @param path 流文件目录。
+ * @param udp 是否使用 UDP。
+ * @param multicast 是否启用组播。
+ *
+ * @return 离线会话，模拟创建失败时返回空指针。
  */
-CThostFtdcMdApi* CThostFtdcMdApi::CreateFtdcMdApi(const char*, bool, bool)
+CThostFtdcMdApi* CThostFtdcMdApi::CreateFtdcMdApi(const char* path, bool udp, bool multicast)
 {
-    return &TestMdApi::instance();
+    TestMdApi::instance().beginStartup(path, udp, multicast);
+    return TestMdApi::failCreation ? nullptr : &TestMdApi::instance();
 }
 
 /**

@@ -81,10 +81,10 @@ int main()
     order.setOriginalVolume(10);
     order.setTradedVolume(3);
     order.setRemainingVolume(7);
-    order.setStatus(Aster::OrderStatus::PartTradedQueueing);
-    order.setSubmitStatus(Aster::OrderSubmitStatus::Accepted);
-    order.setSource(Aster::OrderSource::Participant);
-    order.setType(Aster::OrderType::Normal);
+    order.setStatus(AsterOrder::Status::PartTradedQueueing);
+    order.setSubmitStatus(AsterOrder::SubmitStatus::Accepted);
+    order.setSource(AsterOrder::Source::Participant);
+    order.setType(AsterOrder::Type::Normal);
     order.setSequence(42);
     order.setStatusMessage("部分成交");
     order.setMemo("test");
@@ -123,9 +123,9 @@ int main()
     trade.setPrice(2500.5);
     trade.setVolume(3);
     trade.setType(Aster::TradeType::Common);
-    trade.setPriceSource(Aster::PriceSource::LastPrice);
-    trade.setSource(Aster::TradeSource::Normal);
-    trade.setTradingRole(Aster::TradingRole::Broker);
+    trade.setPriceSource(AsterTrade::PriceSource::LastPrice);
+    trade.setSource(AsterTrade::Source::Normal);
+    trade.setTradingRole(AsterTrade::TradingRole::Broker);
     trade.setTradingDate(date);
     trade.setTradeTime(time);
     if (!book.addTrade(trade) || book.addTrade(trade) || book.tradeCount() != 1 ||
@@ -161,7 +161,7 @@ int main()
         std::cerr << "错误关联了有歧义的成交\n";
         return 1;
     }
-    other.setStatus(Aster::OrderStatus::Canceled);
+    other.setStatus(AsterOrder::Status::Canceled);
     if (!book.updateOrder(other) || book.activeOrderCount() != 1 ||
         !book.orderBySysId("CZCE", "S2").isCanceled())
     {
@@ -177,7 +177,7 @@ int main()
     position.setInvestUnitId("unit");
     position.setDirection(Aster::PositionDirection::Long);
     position.setHedgeFlag(Aster::HedgeFlag::Speculation);
-    position.setPositionDate(Aster::PositionDate::Today);
+    position.setPositionDate(AsterPosition::DateType::Today);
     position.setVolume(10);
     position.setYesterdayVolume(8);
     position.setTodayVolume(5);
@@ -211,7 +211,7 @@ int main()
     position.setTradingDate(AsterDate(2027, 1, 5));
     position.setSettlementId(1);
     AsterPosition history = position;
-    history.setPositionDate(Aster::PositionDate::History);
+    history.setPositionDate(AsterPosition::DateType::History);
     AsterPosition shortPosition = position;
     shortPosition.setDirection(Aster::PositionDirection::Short);
     if (!book.setPositions(std::vector<AsterPosition>{position, history, shortPosition}) || book.positionCount() != 3 ||
@@ -244,7 +244,7 @@ int main()
     detail.setDirection(Aster::Direction::Buy);
     detail.setHedgeFlag(Aster::HedgeFlag::Speculation);
     detail.setTradeType(Aster::TradeType::CombinationDerived);
-    detail.setSpecialPositionType(Aster::SpecialPositionType::Common);
+    detail.setSpecialPositionType(AsterPositionDetail::SpecialType::Common);
     detail.setOpenDate(AsterDate(2027, 1, 4));
     detail.setOpenPrice(2500.0);
     detail.setVolume(10);

@@ -264,7 +264,7 @@ bool AsterBarBuilderGroup::hasPreviousTick() const noexcept
     return !m_builders.empty() && m_builders.front().hasPreviousTick();
 }
 
-Aster::BarStatus AsterBarBuilderGroup::update(const AsterTick& tick)
+AsterBarBuilder::Status AsterBarBuilderGroup::update(const AsterTick& tick)
 {
     if (!isValid())
     {
@@ -274,7 +274,7 @@ Aster::BarStatus AsterBarBuilderGroup::update(const AsterTick& tick)
     return dispatch(tick);
 }
 
-Aster::BarStatus AsterBarBuilderGroup::update(const AsterBar& bar)
+AsterBarBuilder::Status AsterBarBuilderGroup::update(const AsterBar& bar)
 {
     if (!isValid())
     {
@@ -284,7 +284,7 @@ Aster::BarStatus AsterBarBuilderGroup::update(const AsterBar& bar)
 }
 
 template<typename Input>
-Aster::BarStatus AsterBarBuilderGroup::dispatch(const Input& input)
+AsterBarBuilder::Status AsterBarBuilderGroup::dispatch(const Input& input)
 {
     bool crossing = !std::is_same_v<Input, AsterTick> || tradingDate() != input.tradingDate();
     if constexpr (std::is_same_v<Input, AsterTick>)
@@ -312,9 +312,9 @@ Aster::BarStatus AsterBarBuilderGroup::dispatch(const Input& input)
             {
                 for (AsterBarBuilder& item : m_builders)
                 {
-                    item.m_status = Aster::BarStatus::Ignored;
+                    item.m_status = AsterBarBuilder::Status::Ignored;
                 }
-                return Aster::BarStatus::Ignored;
+                return AsterBarBuilder::Status::Ignored;
             }
             if (input.startTime() < m_previousBar.endTime())
             {
@@ -334,17 +334,17 @@ Aster::BarStatus AsterBarBuilderGroup::dispatch(const Input& input)
         pending = m_builders;
     }
     std::vector<AsterBarBuilder>& targets = crossing ? pending : m_builders;
-    Aster::BarStatus status = Aster::BarStatus::Ignored;
+    AsterBarBuilder::Status status = AsterBarBuilder::Status::Ignored;
     for (AsterBarBuilder& item : targets)
     {
-        const Aster::BarStatus change = item.update(input);
-        if (change == Aster::BarStatus::Rejected)
+        const AsterBarBuilder::Status change = item.update(input);
+        if (change == AsterBarBuilder::Status::Rejected)
         {
             return rejectUpdate();
         }
-        if (change == Aster::BarStatus::Completed ||
-            (change == Aster::BarStatus::Started && status != Aster::BarStatus::Completed) ||
-            (change == Aster::BarStatus::Updated && status == Aster::BarStatus::Ignored))
+        if (change == AsterBarBuilder::Status::Completed ||
+            (change == AsterBarBuilder::Status::Started && status != AsterBarBuilder::Status::Completed) ||
+            (change == AsterBarBuilder::Status::Updated && status == AsterBarBuilder::Status::Ignored))
         {
             status = change;
         }
@@ -581,13 +581,13 @@ void AsterBarBuilderGroup::clear()
     m_tradingCalendar = AsterTradingCalendar();
 }
 
-Aster::BarStatus AsterBarBuilderGroup::rejectUpdate() noexcept
+AsterBarBuilder::Status AsterBarBuilderGroup::rejectUpdate() noexcept
 {
     for (AsterBarBuilder& item : m_builders)
     {
-        item.m_status = Aster::BarStatus::Rejected;
+        item.m_status = AsterBarBuilder::Status::Rejected;
     }
-    return Aster::BarStatus::Rejected;
+    return AsterBarBuilder::Status::Rejected;
 }
 
 bool AsterBarBuilderGroup::finishBars(const AsterInterval* target, const AsterDateTime* deadline)
@@ -597,7 +597,7 @@ bool AsterBarBuilderGroup::finishBars(const AsterInterval* target, const AsterDa
     {
         if (target && item.interval() != *target)
         {
-            item.m_status = Aster::BarStatus::Ignored;
+            item.m_status = AsterBarBuilder::Status::Ignored;
             continue;
         }
         if (deadline ? item.finish(*deadline) : item.finish())

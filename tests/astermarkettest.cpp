@@ -18,7 +18,7 @@ int main()
     product.setExchangeCode("CZCE");
     product.setCode("MA");
     product.setName("甲醇");
-    product.setType(Aster::ProductType::Futures);
+    product.setType(AsterProduct::Type::Futures);
     product.setTradingHours(AsterTradingHours(std::vector<AsterTimeRange>{AsterTimeRange(AsterTime(9, 0), AsterTime(11, 30))}));
     product.setCurrency("CNY");
     AsterInstrument instrument;
@@ -32,7 +32,7 @@ int main()
     instrument.setMaxLimitOrderVolume(100);
     instrument.setOpenDate(AsterDate(2026, 5, 1));
     instrument.setExpireDate(AsterDate(2027, 5, 15));
-    instrument.setLifePhase(Aster::InstrumentLifePhase::Started);
+    instrument.setLifePhase(AsterInstrument::LifePhase::Started);
     const AsterDate date(2027, 1, 4);
     const AsterTradingCalendar calendar(date, date, std::vector<AsterTradingDay>{AsterTradingDay(date)});
     if (!market.isEmpty() || market.addExchange(AsterExchange()) || market.addProduct(product) ||
@@ -73,13 +73,13 @@ int main()
         return 1;
     }
     product.setExchangeCode("CZCE");
-    product.setType(Aster::ProductType::FuturesOption);
+    product.setType(AsterProduct::Type::FuturesOption);
     if (!market.updateProduct(product) || market.addInstrument(instrument))
     {
         std::cerr << "普通期货合约关联了期权品种\n";
         return 1;
     }
-    product.setType(Aster::ProductType::Futures);
+    product.setType(AsterProduct::Type::Futures);
     if (!market.updateProduct(product) || !market.addInstrument(instrument) || market.addInstrument(instrument) ||
         market.addInstrument(AsterInstrument()) || market.removeProduct("MA") || !market.containsInstrument("MA2705") ||
         market.product(instrument) != market.product("MA") || market.exchange(instrument) != market.exchange("CZCE"))
@@ -87,7 +87,7 @@ int main()
         std::cerr << "合约注册或反向关联错误\n";
         return 1;
     }
-    product.setType(Aster::ProductType::Spot);
+    product.setType(AsterProduct::Type::Spot);
     AsterInstrument second = instrument;
     second.setDelivery(2027, 9);
     if (market.updateProduct(product) || market.addInstrument(second) || market.instrument("MA2709"))
@@ -306,7 +306,7 @@ int main()
         std::cerr << "原生编码更新或关联清理失败\n";
         return 1;
     }
-    product.setType(Aster::ProductType::Futures);
+    product.setType(AsterProduct::Type::Futures);
     if (!market.addExchange(exchange) || !market.addProduct(product) || !market.addInstrument(instrument) ||
         !market.setTradingCalendar("CZCE", calendar) || market.tickCount() || !market.updateTick(first) ||
         market.containsBar("MA2709", five) || !market.updateBar(initial))
@@ -341,6 +341,64 @@ int main()
         !moved.containsBar("MA2705", five) || !moved.instrumentByNativeCode("MA2705"))
     {
         std::cerr << "市场赋值或移动后行情更新、快照隔离或索引异常\n";
+        return 1;
+    }
+    const AsterTimeZone zone(8 * 3600);
+    const AsterDate friday = date.addDays(-3);
+    const AsterDate saturday = friday.addDays(1);
+    const AsterDateTime evening(friday, AsterTime(21, 0), zone);
+    const AsterDateTime overnight(saturday, AsterTime(2, 30), zone);
+    const AsterDateTime opening(date, AsterTime(9, 0), zone);
+    const AsterDateTime pause(date, AsterTime(10, 15), zone);
+    const AsterDateTime resume(date, AsterTime(10, 30), zone);
+    const AsterDateTime closing(date, AsterTime(15, 0), zone);
+    AsterMarket schedule;
+    AsterProduct ma = *moved.product("MA");
+    ma.setExchangeCode("CZCE");
+    ma.setTradingHours(AsterTradingHours(
+        {AsterTimeRange(AsterTime(10, 30), AsterTime(15, 0)),
+         AsterTimeRange(AsterTime(9, 0), AsterTime(10, 0)),
+         AsterTimeRange(AsterTime(10, 0), AsterTime(10, 15))},
+        {AsterTimeRange(AsterTime(21, 0), AsterTime(2, 30))}));
+    if (!schedule.addExchange(AsterExchange("CZCE", "郑商所", zone)) || !schedule.addProduct(ma) ||
+        !schedule.setTradingCalendar("CZCE", AsterTradingCalendar(friday, date, {AsterTradingDay(date, friday)})) ||
+        schedule.state("MA", evening.toTimeZone(AsterTimeZone::utc())) != AsterMarket::State::Open ||
+        schedule.nextStateTime(ma, evening) != overnight ||
+        schedule.state(ma, overnight.addMSecs(-1)) != AsterMarket::State::Open ||
+        schedule.state(ma, overnight) != AsterMarket::State::Closed || schedule.nextStateChange(overnight).first != opening)
+    {
+        std::cerr << "市场跨周末夜盘或时区转换错误\n";
+        return 1;
+    }
+    if (schedule.state(ma, opening) != AsterMarket::State::Open || schedule.nextStateTime("MA", opening) != pause ||
+        schedule.state(ma, pause) != AsterMarket::State::Break || schedule.nextStateTime(ma, pause) != resume ||
+        schedule.state(ma, resume) != AsterMarket::State::Open || schedule.nextStateChange(resume).first != closing ||
+        schedule.state(ma, closing) != AsterMarket::State::Closed || schedule.nextStateChange(closing).first.isValid())
+    {
+        std::cerr << "市场连续开市、休市或日历末尾错误\n";
+        return 1;
+    }
+    AsterProduct secondProduct = ma;
+    secondProduct.setCode("TA");
+    secondProduct.setTradingHours(AsterTradingHours({AsterTimeRange(AsterTime(9, 30), AsterTime(11, 30))}));
+    if (!schedule.addProduct(secondProduct) || schedule.nextStateChange(opening).first != opening.addSecs(1800) ||
+        schedule.state("TA", evening) != AsterMarket::State::Closed ||
+        schedule.nextStateTime("TA", evening) != opening.addSecs(1800))
+    {
+        std::cerr << "多品种最早状态变化时间错误\n";
+        return 1;
+    }
+    secondProduct.setTradingHours(ma.tradingHours());
+    if (!schedule.updateProduct(secondProduct))
+    {
+        return 1;
+    }
+    const std::pair<AsterDateTime, std::vector<std::string>> next = schedule.nextStateChange(opening);
+    if (next.first != pause || next.second.size() != 2 || next.second.front() == next.second.back() ||
+        !schedule.containsProduct(next.second.front()) || !schedule.containsProduct(next.second.back()) ||
+        !schedule.nextStateChange(closing).second.empty())
+    {
+        std::cerr << "同一时刻变化的品种集合错误\n";
         return 1;
     }
     return 0;

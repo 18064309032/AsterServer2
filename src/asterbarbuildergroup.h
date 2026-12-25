@@ -11,7 +11,6 @@
 #include "astertick.h"
 #include "astertradingcalendar.h"
 #include "astertradinghours.h"
-#include "astertypedef.h"
 
 /**
  * @brief 单合约多周期 K 线合成器。各周期独立合成，同步接收行情。
@@ -232,7 +231,7 @@ public:
      *
      * @return 拒绝或忽略时保留合成进度，成功时按 Completed、Started、Updated 的顺序取最高优先级。
      */
-    Aster::BarStatus update(const AsterTick& tick);
+    AsterBarBuilder::Status update(const AsterTick& tick);
 
     /**
      * @brief 汇总已完成且按时间递增的较小周期 K 线，reset 前不可切换来源周期或混用 Tick。
@@ -241,7 +240,7 @@ public:
      *
      * @return 无效、重叠或跨界时返回 Rejected，重复输入返回 Ignored，产生完成线时返回 Completed。
      */
-    Aster::BarStatus update(const AsterBar& bar);
+    AsterBarBuilder::Status update(const AsterBar& bar);
 
     /**
      * @brief 查询指定周期正在形成的 K 线。
@@ -491,14 +490,14 @@ private:
      * @return 组内优先级最高的合成结果，任一周期拒绝时不提交。
      */
     template<typename Input>
-    Aster::BarStatus dispatch(const Input& input);
+    AsterBarBuilder::Status dispatch(const Input& input);
 
     /**
      * @brief 整组拒绝输入时清除各周期的旧结果，保留已有合成进度。
      *
      * @return 固定返回 Rejected。
      */
-    Aster::BarStatus rejectUpdate() noexcept;
+    AsterBarBuilder::Status rejectUpdate() noexcept;
 
     /**
      * @brief 统一结束目标周期，未参与的周期标为 Ignored。

@@ -4,7 +4,7 @@ AsterProduct::AsterProduct()
     : m_exchangeCode()
     , m_code()
     , m_name()
-    , m_type(Aster::ProductType::Unknown)
+    , m_type(AsterProduct::Type::Unknown)
     , m_currency()
     , m_tradingHours()
 {
@@ -16,7 +16,7 @@ bool AsterProduct::isValid() const noexcept
     {
         return false;
     }
-    if (m_type <= Aster::ProductType::Unknown || m_type > Aster::ProductType::MetalIndex)
+    if (m_type <= AsterProduct::Type::Unknown || m_type > AsterProduct::Type::MetalIndex)
     {
         return false;
     }
@@ -57,12 +57,12 @@ void AsterProduct::setName(const std::string& name)
     m_name = name;
 }
 
-Aster::ProductType AsterProduct::type() const noexcept
+AsterProduct::Type AsterProduct::type() const noexcept
 {
     return m_type;
 }
 
-void AsterProduct::setType(Aster::ProductType type) noexcept
+void AsterProduct::setType(AsterProduct::Type type) noexcept
 {
     m_type = type;
 }

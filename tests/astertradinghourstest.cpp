@@ -32,6 +32,41 @@ int main()
         return 1;
     }
 
+    const AsterTimeZone zone(8 * 3600);
+    const AsterDate friday(2026, 1, 9);
+    const AsterDate saturday(2026, 1, 10);
+    const AsterDate monday(2026, 1, 12);
+    const AsterTradingDay tradingDay(monday, friday);
+    const std::vector<AsterDateTimeRange> actual = hours.sessions(tradingDay, zone);
+    if (actual.size() != 4 || actual.front().start() != AsterDateTime(friday, overnight.start(), zone) ||
+        actual.front().end() != AsterDateTime(saturday, overnight.end(), zone) ||
+        actual[1].start() != AsterDateTime(monday, morning.start(), zone) ||
+        actual.back().end() != AsterDateTime(monday, afternoon.end(), zone))
+    {
+        std::cerr << "周末跨午夜夜盘日期错误\n";
+        return 1;
+    }
+
+    const AsterTradingHours unorderedHours({afternoon, morning, lateMorning},
+                                  {AsterTimeRange(AsterTime(0, 30), AsterTime(2, 30)),
+                                   AsterTimeRange(AsterTime(21, 0), AsterTime(23, 0))});
+    const std::vector<AsterDateTimeRange> sorted = unorderedHours.sessions(tradingDay, zone);
+    if (unorderedHours.dayStart() != morning.start() || sorted.size() != 5 ||
+        sorted[0].start() != AsterDateTime(friday, AsterTime(21, 0), zone) ||
+        sorted[1].start() != AsterDateTime(saturday, AsterTime(0, 30), zone) ||
+        unorderedHours.sessions(AsterTradingDay(monday), zone) != dayOnly.sessions(tradingDay, zone) ||
+        dayOnly.sessions(tradingDay, zone) != std::vector<AsterDateTimeRange>(actual.begin() + 1, actual.end()))
+    {
+        std::cerr << "分段夜盘、日盘排序或无夜盘交易日错误\n";
+        return 1;
+    }
+    if (AsterTradingHours().dayStart().isValid() || !AsterTradingHours().sessions(tradingDay, zone).empty() ||
+        !hours.sessions(AsterTradingDay(), zone).empty() || !hours.sessions(tradingDay, AsterTimeZone()).empty())
+    {
+        std::cerr << "无效交易时段或参数处理错误\n";
+        return 1;
+    }
+
     // 按独立的分钟索引核对每分钟首尾，覆盖各端点、午休和午夜。
     for (int minute = 0; minute < 1440; ++minute)
     {

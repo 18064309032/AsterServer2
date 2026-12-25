@@ -10,45 +10,64 @@ function(add_aster_test model)
 endfunction()
 
 add_aster_test(AsterError)
-
-add_executable(AsterEventTest astereventtest.cpp)
-target_include_directories(AsterEventTest PRIVATE "${PROJECT_SOURCE_DIR}/src")
+add_aster_test(AsterFensUserInfo)
+add_aster_test(AsterFrontInfo AsterCtpAddress)
+add_aster_test(AsterUserSystemInfo AsterCtpFields AsterTime)
+add_aster_test(AsterLoginRequest AsterCtpFields AsterDate)
+add_aster_test(AsterExecOrderRequest AsterCtpFields)
+add_aster_test(AsterExecOrderAction AsterCtpFields)
+add_aster_test(AsterQuoteRequest AsterCtpFields)
+add_aster_test(AsterQuoteAction AsterCtpFields)
+add_aster_test(AsterBatchOrderAction AsterCtpFields)
+add_aster_test(AsterOptionSelfCloseRequest AsterCtpFields)
+add_aster_test(AsterOptionSelfCloseAction AsterCtpFields)
+add_aster_test(AsterCombinationRequest AsterCtpFields)
+add_aster_test(AsterOptionCostQuery AsterCtpFields)
+add_aster_test(AsterBankTransferRequest AsterCtpFields AsterDate AsterTime)
+add_aster_test(AsterBankBalanceRequest AsterCtpFields AsterDate AsterTime)
+add_aster_test(AsterInstrumentQuery AsterCtpFields)
+add_aster_test(AsterTdConfig AsterDate AsterCtpConfig AsterCtpAddress AsterFensUserInfo AsterError)
+add_aster_test(AsterMdConfig AsterCtpConfig AsterCtpAddress AsterFensUserInfo AsterError)
+add_executable(AsterJsonConfigTest asterjsonconfigtest.cpp)
+target_include_directories(AsterJsonConfigTest PRIVATE "${PROJECT_SOURCE_DIR}/src")
+target_link_libraries(AsterJsonConfigTest PRIVATE AsterMdConfig AsterTdConfig AsterCtpConfig
+    AsterCtpAddress AsterFensUserInfo AsterDate AsterError)
 if(MSVC)
-    target_compile_options(AsterEventTest PRIVATE /W4 /utf-8 /permissive-)
+    target_compile_options(AsterJsonConfigTest PRIVATE /W4 /utf-8 /permissive-)
 endif()
-add_test(NAME AsterEvent COMMAND AsterEventTest)
-
-add_aster_test(AsterApplication AsterError)
-add_test(NAME AsterApplicationQuit COMMAND AsterApplicationTest quit)
-set_tests_properties(AsterApplication AsterApplicationQuit PROPERTIES TIMEOUT 10)
-file(GLOB ASTER_TEST_DLLS "${PROJECT_SOURCE_DIR}/thirdparty/drogon/bin/*.dll")
-add_custom_command(TARGET AsterApplicationTest POST_BUILD
+add_test(NAME AsterJsonConfig COMMAND AsterJsonConfigTest "${PROJECT_SOURCE_DIR}/config/asterserver.json")
+add_custom_command(TARGET AsterFensUserInfoTest POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        ${ASTER_TEST_DLLS} $<TARGET_FILE_DIR:AsterApplicationTest>
+        $<TARGET_FILE:AsterDependency::jsoncpp> $<TARGET_FILE_DIR:AsterFensUserInfoTest>
+    VERBATIM)
+add_dependencies(AsterJsonConfigTest AsterFensUserInfoTest)
+add_dependencies(AsterMdConfigTest AsterFensUserInfoTest)
+add_dependencies(AsterTdConfigTest AsterFensUserInfoTest)
+
+add_aster_test(AsterEvent)
+add_aster_test(AsterEventEngine)
+file(GENERATE OUTPUT "$<TARGET_FILE_DIR:AsterEventEngineTest>/config/asterserver.json"
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/config/asterserver.json")
+set_tests_properties(AsterEventEngine PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
+add_test(NAME AsterEventEngineQuit COMMAND AsterEventEngineTest quit)
+set_tests_properties(AsterEventEngine AsterEventEngineQuit PROPERTIES TIMEOUT 10)
+file(GLOB ASTER_TEST_DLLS "${PROJECT_SOURCE_DIR}/thirdparty/drogon/bin/*.dll")
+add_custom_command(TARGET AsterEventEngineTest POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        ${ASTER_TEST_DLLS} $<TARGET_FILE_DIR:AsterEventEngineTest>
     VERBATIM)
 
 add_executable(AsterMarketEventTest astermarketeventtest.cpp)
-target_include_directories(AsterMarketEventTest PRIVATE "${PROJECT_SOURCE_DIR}/src")
-target_link_libraries(AsterMarketEventTest PRIVATE AsterBar AsterInterval AsterApplication AsterError AsterTick AsterPriceLevel AsterDateTime AsterTimeZone AsterTime AsterDate)
+target_link_libraries(AsterMarketEventTest PRIVATE AsterEventEngine)
 if(MSVC)
     target_compile_options(AsterMarketEventTest PRIVATE /W4 /utf-8 /permissive-)
 endif()
-add_dependencies(AsterMarketEventTest AsterApplicationTest)
+add_dependencies(AsterMarketEventTest AsterEventEngineTest)
 add_test(NAME AsterMarketEvent COMMAND AsterMarketEventTest)
 set_tests_properties(AsterMarketEvent PROPERTIES TIMEOUT 10)
 
-add_executable(AsterApplicationEventTest asterapplicationeventtest.cpp)
-target_include_directories(AsterApplicationEventTest PRIVATE "${PROJECT_SOURCE_DIR}/src")
-target_link_libraries(AsterApplicationEventTest PRIVATE AsterApplication AsterError)
-if(MSVC)
-    target_compile_options(AsterApplicationEventTest PRIVATE /W4 /utf-8 /permissive-)
-endif()
-add_dependencies(AsterApplicationEventTest AsterApplicationTest)
-add_test(NAME AsterApplicationEvent COMMAND AsterApplicationEventTest)
-set_tests_properties(AsterApplicationEvent PROPERTIES TIMEOUT 10)
-
-add_aster_test(AsterMdApi AsterMulticastInstrument AsterCtpAddress AsterApplication AsterError AsterTick AsterPriceLevel AsterDateTime AsterTimeZone AsterTime AsterDate)
-add_dependencies(AsterMdApiTest AsterApplicationTest)
+add_aster_test(AsterMdApi AsterMdConfig AsterCtpConfig AsterFensUserInfo AsterMulticastInstrument AsterCtpAddress AsterEventEngine AsterError AsterTick AsterPriceLevel AsterDateTime AsterTimeZone AsterTime AsterDate)
+add_dependencies(AsterMdApiTest AsterEventEngineTest)
 add_custom_command(TARGET AsterMdApiTest POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         $<TARGET_FILE:CTP::thostmduserapi_se> $<TARGET_FILE_DIR:AsterMdApiTest>
@@ -62,9 +81,9 @@ add_executable(AsterMdApiSessionTest astermdapisessiontest.cpp testmdapi.h testm
 foreach(target IN ITEMS AsterMdApiCallbackTest AsterMdApiSessionTest)
     target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/src")
     target_include_directories(${target} SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/thirdparty/ctp")
-    target_link_libraries(${target} PRIVATE AsterMulticastInstrument AsterCtpAddress AsterApplication AsterError AsterTick AsterPriceLevel
+    target_link_libraries(${target} PRIVATE AsterMulticastInstrument AsterMdConfig AsterCtpConfig AsterFensUserInfo AsterCtpAddress AsterEventEngine AsterError AsterTick AsterPriceLevel
         AsterDateTime AsterTimeZone AsterTime AsterDate)
-    add_dependencies(${target} AsterApplicationTest)
+    add_dependencies(${target} AsterEventEngineTest)
     if(MSVC)
         target_compile_options(${target} PRIVATE /W4 /utf-8 /permissive- /wd4828 /external:W0)
     endif()
@@ -75,16 +94,17 @@ set_tests_properties(AsterMdApiCallback AsterMdApiSession PROPERTIES TIMEOUT 10)
 
 add_aster_test(AsterTime)
 add_aster_test(AsterDateTime AsterTimeZone AsterTime AsterDate)
+add_aster_test(AsterDateTimeRange AsterDateTime AsterTimeZone AsterTime AsterDate)
 add_aster_test(AsterTimeRange AsterTime)
-add_aster_test(AsterTradingHours AsterTimeRange AsterTime)
+add_aster_test(AsterTradingHours AsterTimeRange AsterDateTimeRange AsterTradingDay AsterDateTime AsterTimeZone AsterTime AsterDate)
 add_aster_test(AsterTradingDay AsterDate)
 add_aster_test(AsterTradingCalendar AsterTradingDay AsterDate)
 add_aster_test(AsterExchange AsterDateTime AsterTimeZone AsterTime AsterDate)
-add_aster_test(AsterProduct AsterTradingHours AsterTimeRange AsterTime)
+add_aster_test(AsterProduct AsterTradingHours AsterTimeRange AsterDateTimeRange AsterTradingDay AsterDateTime AsterTimeZone AsterTime AsterDate)
 add_aster_test(AsterInstrument AsterDate)
 
 add_aster_test(AsterMarket AsterBar AsterInterval AsterTick AsterPriceLevel AsterExchange AsterProduct AsterInstrument AsterTradingCalendar AsterTradingDay
-    AsterTradingHours AsterTimeRange AsterTimeZone AsterDateTime AsterTime AsterDate)
+    AsterTradingHours AsterTimeRange AsterDateTimeRange AsterTimeZone AsterDateTime AsterTime AsterDate)
 
 add_aster_test(AsterPriceLevel)
 add_aster_test(AsterTick AsterPriceLevel AsterDateTime AsterTimeZone AsterTime AsterDate)
@@ -108,20 +128,21 @@ add_aster_test(AsterTradingBook AsterAccount AsterOrder AsterTrade AsterPosition
     AsterCommissionRate AsterInvestor AsterInstrument AsterDateTime AsterTimeZone AsterTime AsterDate)
 
 add_aster_test(AsterBarBuilder AsterBar AsterTick AsterPriceLevel AsterInstrument AsterInterval AsterDateTime AsterTimeZone AsterTime
-    AsterTradingCalendar AsterTradingDay AsterTradingHours AsterTimeRange AsterDate)
+    AsterTradingCalendar AsterTradingDay AsterTradingHours AsterTimeRange AsterDateTimeRange AsterDate)
 add_aster_test(AsterBarBuilderGroup AsterBarBuilder AsterBar AsterTick AsterPriceLevel AsterInstrument AsterInterval AsterDateTime AsterTimeZone AsterTime
-    AsterTradingCalendar AsterTradingDay AsterTradingHours AsterTimeRange AsterDate)
+    AsterTradingCalendar AsterTradingDay AsterTradingHours AsterTimeRange AsterDateTimeRange AsterDate)
 
 add_executable(AsterMarketEngineTest astermarketenginetest.cpp testmdapi.h testmdapi.cpp
     $<TARGET_OBJECTS:AsterMarketEngine> $<TARGET_OBJECTS:AsterMdApi>)
 target_include_directories(AsterMarketEngineTest PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_include_directories(AsterMarketEngineTest SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/thirdparty/ctp")
-target_link_libraries(AsterMarketEngineTest PRIVATE AsterCtpAddress AsterMulticastInstrument AsterApplication AsterError AsterMarket AsterBarBuilderGroup AsterBarBuilder
+target_link_libraries(AsterMarketEngineTest PRIVATE AsterMdConfig AsterCtpConfig AsterFensUserInfo AsterCtpAddress AsterMulticastInstrument AsterEventEngine AsterError AsterMarket AsterBarBuilderGroup AsterBarBuilder
     AsterBar AsterInterval AsterTick AsterPriceLevel AsterExchange AsterProduct AsterInstrument AsterTradingCalendar
-    AsterTradingDay AsterTradingHours AsterTimeRange AsterTimeZone AsterDateTime AsterTime AsterDate)
-add_dependencies(AsterMarketEngineTest AsterApplicationTest)
+    AsterTradingDay AsterTradingHours AsterTimeRange AsterDateTimeRange AsterTimeZone AsterDateTime AsterTime AsterDate)
+add_dependencies(AsterMarketEngineTest AsterEventEngineTest)
 if(MSVC)
     target_compile_options(AsterMarketEngineTest PRIVATE /W4 /utf-8 /permissive- /wd4828 /external:W0)
 endif()
 add_test(NAME AsterMarketEngine COMMAND AsterMarketEngineTest)
-set_tests_properties(AsterMarketEngine PROPERTIES TIMEOUT 10)
+add_test(NAME AsterMarketEngineInitFailure COMMAND AsterMarketEngineTest init-failure)
+set_tests_properties(AsterMarketEngine AsterMarketEngineInitFailure PROPERTIES TIMEOUT 10)

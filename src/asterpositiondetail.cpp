@@ -14,7 +14,7 @@ AsterPositionDetail::AsterPositionDetail()
     , m_direction(Aster::Direction::Unknown)
     , m_hedgeFlag(Aster::HedgeFlag::Unknown)
     , m_tradeType(Aster::TradeType::Unknown)
-    , m_specialPositionType(Aster::SpecialPositionType::Unknown)
+    , m_specialPositionType(AsterPositionDetail::SpecialType::Unknown)
     , m_openDate()
     , m_openPrice(std::numeric_limits<double>::quiet_NaN())
     , m_volume(0)
@@ -136,12 +136,12 @@ void AsterPositionDetail::setTradeType(Aster::TradeType tradeType) noexcept
     m_tradeType = tradeType;
 }
 
-Aster::SpecialPositionType AsterPositionDetail::specialPositionType() const noexcept
+AsterPositionDetail::SpecialType AsterPositionDetail::specialPositionType() const noexcept
 {
     return m_specialPositionType;
 }
 
-void AsterPositionDetail::setSpecialPositionType(Aster::SpecialPositionType specialPositionType) noexcept
+void AsterPositionDetail::setSpecialPositionType(AsterPositionDetail::SpecialType specialPositionType) noexcept
 {
     m_specialPositionType = specialPositionType;
 }
@@ -337,8 +337,8 @@ bool AsterPositionDetail::isValid() const noexcept
     if (m_direction <= Aster::Direction::Unknown || m_direction > Aster::Direction::Sell ||
         m_hedgeFlag <= Aster::HedgeFlag::Unknown || m_hedgeFlag > Aster::HedgeFlag::HedgeSpec ||
         m_tradeType <= Aster::TradeType::Unknown || m_tradeType > Aster::TradeType::SplitCombination ||
-        m_specialPositionType < Aster::SpecialPositionType::Unknown ||
-        m_specialPositionType > Aster::SpecialPositionType::TAS)
+        m_specialPositionType < AsterPositionDetail::SpecialType::Unknown ||
+        m_specialPositionType > AsterPositionDetail::SpecialType::TAS)
     {
         return false;
     }
@@ -362,7 +362,7 @@ bool AsterPositionDetail::isEmpty() const noexcept
            m_instrumentCode.empty() && m_investUnitId.empty() && m_combinationInstrumentCode.empty() &&
            m_tradeId.empty() && m_direction == Aster::Direction::Unknown &&
            m_hedgeFlag == Aster::HedgeFlag::Unknown && m_tradeType == Aster::TradeType::Unknown &&
-           m_specialPositionType == Aster::SpecialPositionType::Unknown && m_openDate.isNull() &&
+           m_specialPositionType == AsterPositionDetail::SpecialType::Unknown && m_openDate.isNull() &&
            std::isnan(m_openPrice) && m_volume == 0 && m_closeVolume == 0 && std::isnan(m_closeAmount) &&
            m_timeFirstVolume == 0 && std::isnan(m_closeProfitByDate) && std::isnan(m_closeProfitByTrade) &&
            std::isnan(m_positionProfitByDate) && std::isnan(m_positionProfitByTrade) &&
@@ -421,7 +421,7 @@ bool AsterPositionDetail::isCombination() const noexcept
 
 bool AsterPositionDetail::isTas() const noexcept
 {
-    return m_specialPositionType == Aster::SpecialPositionType::TAS;
+    return m_specialPositionType == AsterPositionDetail::SpecialType::TAS;
 }
 
 double AsterPositionDetail::totalProfitByDate() const noexcept

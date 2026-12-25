@@ -1,1651 +1,1249 @@
 #pragma once
 
-#include <cstddef>
-#include <cstring>
-#include <memory>
-#include <optional>
-#include <unordered_map>
-#include <thread>
 #include <string>
-#include <utility>
-#include <vector>
 
 #include <ThostFtdcTraderApi.h>
 
-#include "asterctpaddress.h"
-#include "asterdate.h"
-#include "astererror.h"
-#include "asterinstrument.h"
-#include "astertypedef.h"
+#include "asterbankbalancerequest.h"
+#include "asterbanktransferrequest.h"
+#include "asterbatchorderaction.h"
+#include "astercombinationrequest.h"
+#include "asterexecorderaction.h"
+#include "asterexecorderrequest.h"
+#include "asterfrontinfo.h"
+#include "asterinstrumentquery.h"
+#include "asteroptioncostquery.h"
+#include "asteroptionselfcloseaction.h"
+#include "asteroptionselfcloserequest.h"
+#include "asterorderaction.h"
+#include "asterorderrequest.h"
+#include "asterproduct.h"
+#include "asterquoteaction.h"
+#include "asterquoterequest.h"
+#include "astertdconfig.h"
+#include "astertime.h"
+#include "asterusersysteminfo.h"
 
-class AsterAccount;
-class AsterCommissionRate;
-class AsterExchange;
-class AsterInvestor;
-class AsterMarginRate;
-class AsterMarket;
-class AsterOrder;
-class AsterOrderAction;
-class AsterOrderRequest;
-class AsterPosition;
-class AsterPositionDetail;
-class AsterProduct;
-class AsterTrade;
-
-/**
- * @brief 由服务独占的 CTP 交易接口。应用先创建后销毁，所有实例接口限构造它的应用主线程使用。
- * SDK 回调只投递自有快照。跨线程访问会话时抛出逻辑错误。
- */
+/** @brief 管理交易接口生命周期并向 CTP 提交交易和查询请求。 */
 class AsterTdApi : private CThostFtdcTraderSpi
 {
 public:
-    /**
-     * @brief 创建未启动的交易接口。
-     */
+    enum class ClientIdType
+    {
+        Unknown, ///< 未指定。
+        Speculation, ///< 投机。
+        Arbitrage, ///< 套利。
+        Hedge, ///< 套保。
+        MarketMaker ///< 做市商。
+    };
+
+public:
+    /** @brief 创建未启动的交易接口。 */
     AsterTdApi();
 
-    /**
-     * @brief 在应用主线程停止会话并释放 SDK 实例。
-     */
+    /** @brief 释放交易接口。 */
     ~AsterTdApi();
 
 public:
     /**
-     * @brief 使用默认流文件目录启动交易前置连接。
-     *
-     * @param address 前置地址，配置名字服务器时优先使用名字服务器。
-     *
-     * @return 成功表示连接已启动，连接成功后投递 TdConnected。
+     * @brief 使用默认配置启动单个交易前置。
+     * @param address TCP 前置地址。
+     * @return 启动结果。
      */
-    AsterError start(const AsterCtpAddress& address);
+    AsterError init(const AsterCtpAddress& address);
 
     /**
-     * @brief 在应用主线程启动交易，首次连接及重连成功后均由调用方显式登录。
-     *
-     * @param address 前置地址，仅支持 TCP。
-     * @param flowPath SDK 流文件目录，空字符串表示默认目录。
-     *
-     * @return 重复启动、配置无效或创建失败时返回错误。
+     * @brief 注册前置、订阅公私有流并启动 SDK。
+     * @param config 交易接入配置。
+     * @return 启动结果，连接由 SDK 异步建立。
      */
-    AsterError start(const AsterCtpAddress& address, const std::string& flowPath);
+    AsterError init(const AsterTdConfig& config);
+
+    /** @brief 注销 SPI 并释放 SDK 实例。 */
+    void release();
 
     /**
-     * @brief 在主线程注销回调并释放交易会话，可重复调用。
+     * @brief 检查交易接口是否已初始化。
+     * @return 持有 SDK 实例时为真。
      */
-    void stop();
+    bool isInitialized() const noexcept;
 
     /**
-     * @brief 检查交易接口是否已启动。
-     *
-     * @return 等待连接、登录及重连期间均为真。
+     * @brief 获取已启动接口的前置信息。
+     * @return 连接后地址有效，登录后流控信息有效。
      */
-    bool isRunning() const;
+    AsterFrontInfo frontInfo() const;
 
     /**
-     * @brief 启动前配置名字服务器。
-     *
-     * @param address 有效的名字服务器地址，空地址取消配置。
-     *
-     * @return 已启动或地址无效时返回错误。
+     * @brief 读取交易 SDK 版本。
+     * @return SDK 版本字符串。
      */
-    AsterError setNameServer(const AsterCtpAddress& address);
+    static std::string version();
+
+public:
+    /**
+     * @brief 提交客户端认证请求。
+     * @return CTP 同步提交结果。
+     */
+    AsterError authenticate();
 
     /**
-     * @brief 启动前配置名字服务器的 FENS 用户信息。
-     *
-     * @param brokerId 经纪公司编码。
-     * @param userId 用户编码。
-     * @param loginMode 交易或转账登录模式。
-     *
-     * @return 已启动、编码无效或登录模式未知时返回错误。
+     * @brief 提交普通登录请求。
+     * @param userId 登录账户。
+     * @param password 交易密码，仅用于本次提交。
+     * @return CTP 同步提交结果。
      */
-    AsterError setFensUserInfo(const std::string& brokerId, const std::string& userId, Aster::LoginMode loginMode);
+    AsterError login(const std::string& userId, const std::string& password);
 
     /**
-     * @brief 客户端认证。
-     *
-     * @param brokerId 经纪公司编码。
-     * @param userId 交易用户编码。
-     * @param appId 客户端应用标识。
-     * @param authCode 本次认证码，不保存。
-     * @param userProductInfo 可选的用户端产品信息。
-     *
-     * @return 校验或提交失败直接返回错误，提交成功后通过 TdAuthenticationFinished 通知。
-     */
-    AsterError authenticate(const std::string& brokerId,
-                            const std::string& userId,
-                            const std::string& appId,
-                            const std::string& authCode,
-                            const std::string& userProductInfo = std::string());
-
-    /**
-     * @brief 交易登录。
-     *
-     * @param brokerId 经纪公司编码。
-     * @param userId 交易用户编码。
-     * @param password 本次登录密码，不保存。
-     *
-     * @return 校验或提交失败直接返回错误，提交成功后通过 TdLoginFinished 通知。
-     */
-    AsterError login(const std::string& brokerId, const std::string& userId, const std::string& password);
-
-    /**
-     * @brief 交易登出。
-     *
-     * @return 校验或提交失败直接返回错误，提交成功后通过 TdLogoutFinished 通知。
+     * @brief 提交登出请求。
+     * @return CTP 同步提交结果。
      */
     AsterError logout();
 
     /**
-     * @brief 修改交易密码。
-     *
-     * @param oldPassword 当前交易密码。
+     * @brief 提交查询认证方式请求。
+     * @return CTP 同步提交结果。
+     */
+    AsterError queryAuthMethods();
+
+    /**
+     * @brief 提交申请图形验证码请求。
+     * @return CTP 同步提交结果。
+     */
+    AsterError requestCaptcha();
+
+    /**
+     * @brief 提交申请短信验证码请求。
+     * @return CTP 同步提交结果。
+     */
+    AsterError requestLoginSms();
+
+    /**
+     * @brief 提交图形验证码登录请求。
+     * @param userId 登录账户。
+     * @param password 交易密码，仅用于本次提交。
+     * @param captcha 图形验证码。
+     * @return CTP 同步提交结果。
+     */
+    AsterError loginWithCaptcha(const std::string& userId, const std::string& password, const std::string& captcha);
+
+    /**
+     * @brief 提交短信验证码登录请求。
+     * @param userId 登录账户。
+     * @param password 交易密码，仅用于本次提交。
+     * @param smsCode 短信验证码。
+     * @return CTP 同步提交结果。
+     */
+    AsterError loginWithSms(const std::string& userId, const std::string& password, const std::string& smsCode);
+
+    /**
+     * @brief 提交动态口令登录请求。
+     * @param userId 登录账户。
+     * @param password 交易密码，仅用于本次提交。
+     * @param otp 动态口令。
+     * @return CTP 同步提交结果。
+     */
+    AsterError loginWithOtp(const std::string& userId, const std::string& password, const std::string& otp);
+
+public:
+    /**
+     * @brief 提交交易密码修改请求。
+     * @param oldPassword 原交易密码。
      * @param newPassword 新交易密码。
-     *
-     * @return 校验或提交失败直接返回错误，提交成功后通过 TdPasswordUpdated 通知。
+     * @return CTP 同步提交结果。
      */
     AsterError updatePassword(const std::string& oldPassword, const std::string& newPassword);
 
     /**
-     * @brief 读取交易会话信息。
-     *
-     * @return 连接状态。
+     * @brief 提交资金密码修改请求。
+     * @param accountId 资金账号。
+     * @param oldPassword 原资金密码。
+     * @param newPassword 新资金密码。
+     * @param currency 币种，默认 CNY。
+     * @return CTP 同步提交结果。
      */
-    Aster::CtpState state() const;
+    AsterError updateTradingAccountPassword(const std::string& accountId,
+                                            const std::string& oldPassword,
+                                            const std::string& newPassword,
+                                            const std::string& currency = "CNY");
 
+public:
     /**
-     * @brief 读取交易会话信息。
-     *
-     * @return 网络连接是否有效。
-     */
-    bool isConnected() const;
-
-    /**
-     * @brief 读取交易会话信息。
-     *
-     * @return 客户端是否已认证。
-     */
-    bool isAuthenticated() const;
-
-    /**
-     * @brief 读取交易会话信息。
-     *
-     * @return 交易会话是否已登录，不代表获得交易授权。
-     */
-    bool isLoggedIn() const;
-
-    /**
-     * @brief 读取交易会话信息。
-     *
-     * @return 交易日，未登录时无效。
+     * @brief 获取交易柜台的当前交易日。
+     * @return 登录成功后有效的交易日。
      */
     AsterDate tradingDate() const;
 
     /**
-     * @brief 读取交易会话信息。
-     *
-     * @return 经纪公司编码，只读引用由接口持有。
-     */
-    const std::string& brokerId() const;
-
-    /**
-     * @brief 读取交易会话信息。
-     *
-     * @return 登录用户编码，只读引用由接口持有。
-     */
-    const std::string& userId() const;
-
-    /**
-     * @brief 读取交易会话信息。
-     *
-     * @return 前置编号。
-     */
-    int frontId() const;
-
-    /**
-     * @brief 读取交易会话信息。
-     *
-     * @return 会话编号。
-     */
-    int sessionId() const;
-
-    /**
-     * @brief 读取交易会话信息。
-     *
-     * @return 登录时的最大报单引用，只读引用由接口持有。
-     */
-    const std::string& maxOrderRef() const;
-
-    /**
-     * @brief 查询交易所。
-     *
-     * @return 校验或提交失败直接返回错误，提交成功后通过 TdExchangeQueried 通知。
-     */
-    AsterError queryExchanges();
-
-    /**
-     * @brief 查询交易所。
-     *
-     * @param exchangeCode 交易所编码。
-     *
-     * @return 校验或提交失败直接返回错误，提交成功后通过 TdExchangeQueried 通知。
-     */
-    AsterError queryExchange(const std::string& exchangeCode);
-
-    /**
-     * @brief 查询品种。
-     *
-     * @return 校验或提交失败直接返回错误，提交成功后通过 TdProductQueried 通知。
-     */
-    AsterError queryProducts();
-
-    /**
-     * @brief 查询品种。
-     *
-     * @param exchangeCode 交易所编码。
-     *
-     * @return 校验或提交失败直接返回错误，提交成功后通过 TdProductQueried 通知。
-     */
-    AsterError queryProducts(const std::string& exchangeCode);
-
-    /**
-     * @brief 查询品种。
-     *
-     * @param productCode 品种编码。
-     *
-     * @return 校验或提交失败直接返回错误，提交成功后通过 TdProductQueried 通知。
-     */
-    AsterError queryProduct(const std::string& productCode);
-
-    /**
-     * @brief 查询合约。
-     *
-     * @return 校验或提交失败直接返回错误，提交成功后通过 TdInstrumentQueried 通知。
-     */
-    AsterError queryInstruments();
-
-    /**
-     * @brief 查询合约。
-     *
-     * @param productCode 品种编码。
-     *
-     * @return 校验或提交失败直接返回错误，提交成功后通过 TdInstrumentQueried 通知。
-     */
-    AsterError queryInstruments(const std::string& productCode);
-
-    /**
-     * @brief 查询合约。
-     *
-     * @param nativeInstrumentCode 柜台原生合约编码。
-     *
-     * @return 校验或提交失败直接返回错误，提交成功后通过 TdInstrumentQueried 通知。
-     */
-    AsterError queryInstrument(const std::string& nativeInstrumentCode);
-
-    /**
      * @brief 查询投资者。
-     *
-     * @return 校验或提交失败直接返回错误，提交成功后通过 TdInvestorQueried 通知。
+     * @return CTP 同步提交结果。
      */
     AsterError queryInvestor();
 
-    /**
-     * @brief 查询资金账户。
-     *
-     * @return 校验或提交失败直接返回错误，提交成功后通过 TdAccountQueried 通知。
-     */
-    AsterError queryAccounts();
-
-    /**
-     * @brief 查询资金账户。
-     *
-     * @param currency 币种编码。
-     *
-     * @return 校验或提交失败直接返回错误，提交成功后通过 TdAccountQueried 通知。
-     */
-    AsterError queryAccount(const std::string& currency);
-
-    /**
-     * @brief 查询持仓。
-     *
-     * @return 校验或提交失败直接返回错误，提交成功后通过 TdPositionQueried 通知。
-     */
-    AsterError queryPositions();
-
-    /**
-     * @brief 查询持仓。
-     *
-     * @param nativeInstrumentCode 柜台原生合约编码。
-     *
-     * @return 校验或提交失败直接返回错误，提交成功后通过 TdPositionQueried 通知。
-     */
-    AsterError queryPositions(const std::string& nativeInstrumentCode);
-
-    /**
-     * @brief 查询持仓明细。
-     *
-     * @return 校验或提交失败直接返回错误，提交成功后通过 TdPositionDetailQueried 通知。
-     */
-    AsterError queryPositionDetails();
-
-    /**
-     * @brief 查询持仓明细。
-     *
-     * @param nativeInstrumentCode 柜台原生合约编码。
-     *
-     * @return 校验或提交失败直接返回错误，提交成功后通过 TdPositionDetailQueried 通知。
-     */
-    AsterError queryPositionDetails(const std::string& nativeInstrumentCode);
-
-    /**
-     * @brief 查询委托。
-     *
-     * @return 校验或提交失败直接返回错误，提交成功后通过 TdOrderQueried 通知。
-     */
-    AsterError queryOrders();
-
-    /**
-     * @brief 查询委托。
-     *
-     * @param nativeInstrumentCode 柜台原生合约编码。
-     *
-     * @return 校验或提交失败直接返回错误，提交成功后通过 TdOrderQueried 通知。
-     */
-    AsterError queryOrders(const std::string& nativeInstrumentCode);
-
-    /**
-     * @brief 查询委托。
-     *
-     * @param exchangeCode 交易所编码。
-     * @param orderSysId 交易所报单编号。
-     *
-     * @return 校验或提交失败直接返回错误，提交成功后通过 TdOrderQueried 通知。
-     */
-    AsterError queryOrder(const std::string& exchangeCode, const std::string& orderSysId);
-
-    /**
-     * @brief 查询成交。
-     *
-     * @return 校验或提交失败直接返回错误，提交成功后通过 TdTradeQueried 通知。
-     */
-    AsterError queryTrades();
-
-    /**
-     * @brief 查询成交。
-     *
-     * @param nativeInstrumentCode 柜台原生合约编码。
-     *
-     * @return 校验或提交失败直接返回错误，提交成功后通过 TdTradeQueried 通知。
-     */
-    AsterError queryTrades(const std::string& nativeInstrumentCode);
-
-    /**
-     * @brief 查询成交。
-     *
-     * @param exchangeCode 交易所编码。
-     * @param tradeId 成交编号。
-     *
-     * @return 校验或提交失败直接返回错误，提交成功后通过 TdTradeQueried 通知。
-     */
-    AsterError queryTrade(const std::string& exchangeCode, const std::string& tradeId);
-
-    /**
-     * @brief 查询保证金率。
-     *
-     * @param nativeInstrumentCode 柜台原生合约编码。
-     * @param hedgeFlag 投机套保标志。
-     *
-     * @return 校验或提交失败直接返回错误，提交成功后通过 TdMarginRateQueried 通知。
-     */
-    AsterError queryMarginRate(const std::string& nativeInstrumentCode, Aster::HedgeFlag hedgeFlag);
-
-    /**
-     * @brief 查询手续费率。
-     *
-     * @param nativeInstrumentCode 柜台原生合约编码。
-     *
-     * @return 校验或提交失败直接返回错误，提交成功后通过 TdCommissionRateQueried 通知。
-     */
-    AsterError queryCommissionRate(const std::string& nativeInstrumentCode);
-
+public:
     /**
      * @brief 查询结算单。
-     *
-     * @return 校验或提交失败直接返回错误，提交成功后通过 TdSettlementInfoQueried 通知。
+     * @param tradingDate 交易日，默认不指定。
+     * @param accountId 资金账号，默认不指定。
+     * @param currency 币种，默认不指定。
+     * @return CTP 同步提交结果。
      */
-    AsterError querySettlementInfo();
+    AsterError querySettlementInfo(
+        const AsterDate& tradingDate = AsterDate(),
+        const std::string& accountId = std::string(),
+        const std::string& currency = std::string());
 
     /**
-     * @brief 查询结算单。
-     *
-     * @param tradingDate 结算交易日。
-     *
-     * @return 校验或提交失败直接返回错误，提交成功后通过 TdSettlementInfoQueried 通知。
+     * @brief 查询结算单确认情况。
+     * @param accountId 资金账号，默认不指定。
+     * @param currency 币种，默认不指定。
+     * @return CTP 同步提交结果。
      */
-    AsterError querySettlementInfo(const AsterDate& tradingDate);
-
-    /**
-     * @brief 查询结算确认记录。
-     *
-     * @return 校验或提交失败直接返回错误，提交成功后通过 TdSettlementConfirmationQueried 通知。
-     */
-    AsterError querySettlementConfirmation();
-
-    /**
-     * @brief 查询最大报单数量。
-     *
-     * @param nativeInstrumentCode 柜台原生合约编码。
-     * @param direction 买卖方向。
-     * @param offsetFlag 开平标志。
-     * @param hedgeFlag 投机套保标志。
-     *
-     * @return 校验或提交失败直接返回错误，提交成功后通过 TdMaxOrderVolumeQueried 通知。
-     */
-    AsterError queryMaxOrderVolume(const std::string& nativeInstrumentCode,
-                                   Aster::Direction direction,
-                                   Aster::OffsetFlag offsetFlag,
-                                   Aster::HedgeFlag hedgeFlag);
+    AsterError querySettlementConfirmation(
+        const std::string& accountId = std::string(),
+        const std::string& currency = std::string());
 
     /**
      * @brief 确认结算单。
-     *
-     * @return 校验或提交失败直接返回错误，提交成功后通过 TdSettlementConfirmed 通知。
+     * @param accountId 资金账号，默认不指定。
+     * @param currency 币种，默认不指定。
+     * @return CTP 同步提交结果。
      */
-    AsterError confirmSettlement();
-
-    /**
-     * @brief 提交经上层授权及风控检查的报单。
-     *
-     * @param input 使用标准合约编码的请求。
-     *
-     * @return 成功仅表示 SDK 接受本次提交，最终状态以柜台回报为准。
-     */
-    AsterError insertOrder(const AsterOrderRequest& input);
-
-    /**
-     * @brief 提交经上层授权及风控检查的撤单。
-     *
-     * @param input 使用标准合约编码的请求。
-     *
-     * @return 成功仅表示 SDK 接受本次提交，最终状态以柜台回报为准。
-     */
-    AsterError cancelOrder(const AsterOrderAction& input);
+    AsterError confirmSettlement(
+        const std::string& accountId = std::string(),
+        const std::string& currency = std::string());
 
 public:
     /**
-     * @brief 读取交易 SDK 版本。
-     *
-     * @return 交易 SDK 版本。
+     * @brief 查询交易所。
+     * @param exchangeCode 交易所代码。
+     * @return CTP 同步提交结果。
      */
-    static std::string version();
+    AsterError queryExchanges(
+        const std::string& exchangeCode = std::string());
 
-private:
     /**
-     * @brief 拒绝跨线程访问交易会话。
+     * @brief 查询品种。
+     * @param productCode 品种代码。
+     * @param exchangeCode 交易所代码。
+     * @param productType 品种类型，Unknown 表示不指定。
+     * @return CTP 同步提交结果。
      */
-    void checkThread() const;
+    AsterError queryProducts(
+        const std::string& productCode = std::string(),
+        const std::string& exchangeCode = std::string(),
+        AsterProduct::Type productType = AsterProduct::Type::Unknown);
 
     /**
-     * @brief 为下一笔 SDK 请求分配编号。
-     *
-     * @return 非零请求编号。
+     * @brief 查询合约。
+     * @param instrumentCode CTP 原生合约代码。
+     * @param exchangeCode 交易所代码。
+     * @param productCode 品种代码。
+     * @param exchangeInstrumentCode 交易所合约代码。
+     * @return CTP 同步提交结果。
      */
-    int nextRequestId();
+    AsterError queryInstruments(
+        const std::string& instrumentCode = std::string(),
+        const std::string& exchangeCode = std::string(),
+        const std::string& productCode = std::string(),
+        const std::string& exchangeInstrumentCode = std::string());
 
     /**
-     * @brief 清空交易身份、请求关联及登录信息。
-     *
-     * @param state 新的网络状态。
+     * @brief 查询分类合约。
+     * @param query 合约分类及筛选条件。
+     * @return CTP 同步提交结果。
      */
-    void resetSession(Aster::CtpState state);
+    AsterError queryClassifiedInstruments(
+        const AsterInstrumentQuery& query = AsterInstrumentQuery());
 
     /**
-     * @brief 在通知订阅者前核对请求类型和编号，末条响应释放请求槽。
-     *
-     * @param event 静态事件标识。
-     * @param requestId 柜台请求编号。
-     * @param finished 是否结束本次请求。
-     *
-     * @return 属于当前请求时返回真。
+     * @brief 查询深度行情。
+     * @param instrumentCode CTP 原生合约代码。
+     * @param exchangeCode 交易所代码。
+     * @param productType 品种类型，Unknown 表示不指定。
+     * @return CTP 同步提交结果。
      */
-    bool acceptResponse(const void* event, int requestId, bool finished);
+    AsterError queryDepthMarketData(
+        const std::string& instrumentCode = std::string(),
+        const std::string& exchangeCode = std::string(),
+        AsterProduct::Type productType = AsterProduct::Type::Unknown);
 
+public:
     /**
-     * @brief 按已加载的映射查找标准合约编码。
-     *
-     * @param nativeCode 柜台原生合约编码。
-     *
-     * @return 未找到时返回空字符串，禁止猜测交割年份。
+     * @brief 查询资金账户。
+     * @param accountId 资金账号，默认不指定。
+     * @param currency 币种，默认不指定。
+     * @param businessType 业务类型，默认不指定。
+     * @return CTP 同步提交结果。
      */
-    std::string standardCode(const std::string& nativeCode) const;
+    AsterError queryAccounts(
+        const std::string& accountId = std::string(),
+        const std::string& currency = std::string(),
+        Aster::BusinessType businessType = Aster::BusinessType::Unknown);
 
     /**
-     * @brief 维护同一合约的双向编码映射。
-     *
-     * @param instrument 合约快照。
-     * @param exchange 交易所编码。
+     * @brief 查询持仓。
+     * @param instrumentCode CTP 原生合约代码，默认不指定。
+     * @param exchangeCode 交易所代码，默认不指定。
+     * @param investUnitId 投资单元代码，默认不指定。
+     * @return CTP 同步提交结果。
      */
-    void rememberInstrument(const AsterInstrument& instrument, const std::string& exchange);
-
-    /**
-     * @brief 通用错误或中断时，向原请求的订阅者发布一次结束通知。
-     *
-     * @param event 静态事件标识。
-     * @param error 响应错误信息。
-     * @param requestId 柜台请求编号。
-     */
-    void publishFailure(const void* event, AsterError error, int requestId);
-
-    /**
-     * @brief 转换交易所字段。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     *
-     * @return 自有交易所快照。
-     */
-    AsterExchange convert(const CThostFtdcExchangeField& data) const;
-
-    /**
-     * @brief 转换品种字段。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     *
-     * @return 自有品种快照。
-     */
-    AsterProduct convert(const CThostFtdcProductField& data) const;
-
-    /**
-     * @brief 转换合约字段。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     *
-     * @return 自有合约快照。
-     */
-    AsterInstrument convert(const CThostFtdcInstrumentField& data) const;
-
-    /**
-     * @brief 转换投资者字段。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     *
-     * @return 自有投资者快照。
-     */
-    AsterInvestor convert(const CThostFtdcInvestorField& data) const;
-
-    /**
-     * @brief 转换资金账户字段。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     *
-     * @return 自有资金账户快照。
-     */
-    AsterAccount convert(const CThostFtdcTradingAccountField& data) const;
-
-    /**
-     * @brief 转换持仓字段。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     *
-     * @return 自有持仓快照。
-     */
-    AsterPosition convert(const CThostFtdcInvestorPositionField& data) const;
-
-    /**
-     * @brief 转换持仓明细字段。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     *
-     * @return 自有持仓明细快照。
-     */
-    AsterPositionDetail convert(const CThostFtdcInvestorPositionDetailField& data) const;
-
-    /**
-     * @brief 转换委托字段。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     *
-     * @return 自有委托快照。
-     */
-    AsterOrder convert(const CThostFtdcOrderField& data) const;
-
-    /**
-     * @brief 转换成交字段。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     *
-     * @return 自有成交快照。
-     */
-    AsterTrade convert(const CThostFtdcTradeField& data) const;
-
-    /**
-     * @brief 转换保证金率字段。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     *
-     * @return 自有保证金率快照。
-     */
-    AsterMarginRate convert(const CThostFtdcInstrumentMarginRateField& data) const;
-
-    /**
-     * @brief 转换手续费率字段。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     *
-     * @return 自有手续费率快照。
-     */
-    AsterCommissionRate convert(const CThostFtdcInstrumentCommissionRateField& data) const;
-
-private:
-    /**
-     * @brief 以已发布的市场快照更新编码索引。
-     *
-     * @param market 已加载的市场快照。
-     */
-    void onMarketLoaded(const AsterMarket& market);
-
+    AsterError queryPositions(
+        const std::string& instrumentCode = std::string(),
+        const std::string& exchangeCode = std::string(),
+        const std::string& investUnitId = std::string());
+
     /**
-     * @brief 通知交易引擎前置已连接，不自动登录。
-     */
-    void onConnected();
-
-    /**
-     * @brief 使交易身份失效，通知未完成的查询或会话请求。
-     *
-     * @param reason 断线原因码。
-     */
-    void onDisconnected(int reason);
-
-    /**
-     * @brief 转发已连接会话的心跳告警。
-     *
-     * @param seconds 距最后一次接收的秒数。
-     */
-    void onHeartbeatWarning(int seconds);
-
-    /**
-     * @brief 处理客户端认证最终结果。
-     *
-     * @param error 响应错误信息。
-     * @param requestId 柜台请求编号。
-     */
-    void onAuthenticationFinished(AsterError error, int requestId);
-
-    /**
-     * @brief 处理登录最终结果。
-     *
-     * @param login 本次登录响应副本。
-     * @param error 响应错误信息。
-     * @param requestId 柜台请求编号。
-     */
-    void onLoginFinished(const CThostFtdcRspUserLoginField& login, AsterError error, int requestId);
-
-    /**
-     * @brief 处理登出最终结果。
-     *
-     * @param error 响应错误信息。
-     * @param requestId 柜台请求编号。
-     */
-    void onLogoutFinished(AsterError error, int requestId);
-
-    /**
-     * @brief 处理修改密码最终结果。
-     *
-     * @param error 响应错误信息。
-     * @param requestId 柜台请求编号。
-     */
-    void onPasswordUpdated(AsterError error, int requestId);
-
-    /**
-     * @brief 处理结算确认最终结果。
-     *
-     * @param error 响应错误信息。
-     * @param requestId 柜台请求编号。
-     */
-    void onSettlementConfirmed(AsterError error, int requestId);
-
-    /**
-     * @brief 关联通用错误，未关联的错误保留原始编号。
-     *
-     * @param error 响应错误信息。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
-     */
-    void onError(AsterError error, int requestId, bool isLast);
-
-    /**
-     * @brief 处理交易所查询，空末行也会结束请求。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param error 响应错误信息。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
-     */
-    void onExchangeQueried(const std::optional<CThostFtdcExchangeField>& data, AsterError error, int requestId, bool isLast);
-
-    /**
-     * @brief 处理品种查询，空末行也会结束请求。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param error 响应错误信息。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
-     */
-    void onProductQueried(const std::optional<CThostFtdcProductField>& data, AsterError error, int requestId, bool isLast);
-
-    /**
-     * @brief 处理合约查询，空末行也会结束请求。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param error 响应错误信息。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
-     */
-    void onInstrumentQueried(const std::optional<CThostFtdcInstrumentField>& data,
-                             AsterError error,
-                             int requestId,
-                             bool isLast);
-
-    /**
-     * @brief 处理投资者查询，空末行也会结束请求。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param error 响应错误信息。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
-     */
-    void onInvestorQueried(const std::optional<CThostFtdcInvestorField>& data, AsterError error, int requestId, bool isLast);
-
-    /**
-     * @brief 处理资金账户查询，空末行也会结束请求。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param error 响应错误信息。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
-     */
-    void onAccountQueried(const std::optional<CThostFtdcTradingAccountField>& data,
-                          AsterError error,
-                          int requestId,
-                          bool isLast);
+     * @brief 查询持仓明细。
+     * @param instrumentCode CTP 原生合约代码，默认不指定。
+     * @param exchangeCode 交易所代码，默认不指定。
+     * @param investUnitId 投资单元代码，默认不指定。
+     * @return CTP 同步提交结果。
+     */
+    AsterError queryPositionDetails(
+        const std::string& instrumentCode = std::string(),
+        const std::string& exchangeCode = std::string(),
+        const std::string& investUnitId = std::string());
+
+    /**
+     * @brief 查询组合持仓明细。
+     * @param combinationCode 组合合约代码，默认不指定。
+     * @param exchangeCode 交易所代码，默认不指定。
+     * @param investUnitId 投资单元代码，默认不指定。
+     * @return CTP 同步提交结果。
+     */
+    AsterError queryCombinedPositionDetails(
+        const std::string& combinationCode = std::string(),
+        const std::string& exchangeCode = std::string(),
+        const std::string& investUnitId = std::string());
+
+public:
+    /**
+     * @brief 查询投资单元。
+     * @param investUnitId 投资单元代码，默认不指定。
+     * @return CTP 同步提交结果。
+     */
+    AsterError queryInvestUnits(
+        const std::string& investUnitId = std::string());
+
+    /**
+     * @brief 查询交易编码。
+     * @param exchangeCode 交易所代码，默认不指定。
+     * @param clientId 客户交易编码，默认不指定。
+     * @param clientType 交易编码类型，默认不指定。
+     * @param investUnitId 投资单元代码，默认不指定。
+     * @return CTP 同步提交结果。
+     */
+    AsterError queryTradingCodes(
+        const std::string& exchangeCode = std::string(),
+        const std::string& clientId = std::string(),
+        ClientIdType clientType = ClientIdType::Unknown,
+        const std::string& investUnitId = std::string());
+
+public:
+    /**
+     * @brief 提交报单。
+     * @param request 使用 CTP 原生合约编码的报单参数。
+     * @return CTP 同步提交结果。
+     */
+    AsterError insertOrder(const AsterOrderRequest& request);
+
+    /**
+     * @brief 提交撤单或改单。
+     * @param action 委托定位信息及操作参数。
+     * @return CTP 同步提交结果。
+     */
+    AsterError orderAction(const AsterOrderAction& action);
+
+    /**
+     * @brief 查询最大报单数量。
+     * @param instrumentCode CTP 原生合约编码。
+     * @param exchangeCode 交易所代码。
+     * @param direction 买卖方向。
+     * @param offsetFlag 开平标志。
+     * @param hedgeFlag 投机套保标志，默认投机。
+     * @param investUnitId 投资单元代码。
+     * @return CTP 同步提交结果。
+     */
+    AsterError queryMaxOrderVolume(
+        const std::string& instrumentCode,
+        const std::string& exchangeCode,
+        Aster::Direction direction,
+        Aster::OffsetFlag offsetFlag,
+        Aster::HedgeFlag hedgeFlag = Aster::HedgeFlag::Speculation,
+        const std::string& investUnitId = std::string());
+
+public:
+    /**
+     * @brief 查询委托。
+     * @param instrumentCode CTP 原生合约编码。
+     * @param exchangeCode 交易所代码。
+     * @param orderSysId 交易所报单编号。
+     * @param startTime 委托起始时间。
+     * @param endTime 委托截止时间。
+     * @param investUnitId 投资单元代码。
+     * @return CTP 同步提交结果。
+     */
+    AsterError queryOrders(
+        const std::string& instrumentCode = std::string(),
+        const std::string& exchangeCode = std::string(),
+        const std::string& orderSysId = std::string(),
+        const AsterTime& startTime = AsterTime(),
+        const AsterTime& endTime = AsterTime(),
+        const std::string& investUnitId = std::string());
 
-    /**
-     * @brief 处理持仓查询，空末行也会结束请求。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param error 响应错误信息。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
+    /**
+     * @brief 查询成交。
+     * @param instrumentCode CTP 原生合约编码。
+     * @param exchangeCode 交易所代码。
+     * @param tradeId 成交编号。
+     * @param startTime 成交起始时间。
+     * @param endTime 成交截止时间。
+     * @param investUnitId 投资单元代码。
+     * @return CTP 同步提交结果。
      */
-    void onPositionQueried(const std::optional<CThostFtdcInvestorPositionField>& data,
-                           AsterError error,
-                           int requestId,
-                           bool isLast);
+    AsterError queryTrades(
+        const std::string& instrumentCode = std::string(),
+        const std::string& exchangeCode = std::string(),
+        const std::string& tradeId = std::string(),
+        const AsterTime& startTime = AsterTime(),
+        const AsterTime& endTime = AsterTime(),
+        const std::string& investUnitId = std::string());
 
+public:
     /**
-     * @brief 处理持仓明细查询，空末行也会结束请求。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param error 响应错误信息。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
+     * @brief 查询合约保证金率。
+     * @param instrumentCode CTP 原生合约编码。
+     * @param exchangeCode 交易所代码。
+     * @param hedgeFlag 投机套保标志，默认投机。
+     * @param investUnitId 投资单元代码。
+     * @return CTP 同步提交结果。
      */
-    void onPositionDetailQueried(const std::optional<CThostFtdcInvestorPositionDetailField>& data,
-                                 AsterError error,
-                                 int requestId,
-                                 bool isLast);
+    AsterError queryMarginRates(
+        const std::string& instrumentCode = std::string(),
+        const std::string& exchangeCode = std::string(),
+        Aster::HedgeFlag hedgeFlag = Aster::HedgeFlag::Speculation,
+        const std::string& investUnitId = std::string());
 
     /**
-     * @brief 处理委托查询，空末行也会结束请求。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param error 响应错误信息。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
+     * @brief 查询交易所保证金率。
+     * @param instrumentCode CTP 原生合约编码。
+     * @param exchangeCode 交易所代码。
+     * @param hedgeFlag 投机套保标志，默认投机。
+     * @return CTP 同步提交结果。
      */
-    void onOrderQueried(const std::optional<CThostFtdcOrderField>& data, AsterError error, int requestId, bool isLast);
+    AsterError queryExchangeMarginRates(
+        const std::string& instrumentCode = std::string(),
+        const std::string& exchangeCode = std::string(),
+        Aster::HedgeFlag hedgeFlag = Aster::HedgeFlag::Speculation);
 
     /**
-     * @brief 处理成交查询，空末行也会结束请求。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param error 响应错误信息。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
+     * @brief 查询交易所调整保证金率。
+     * @param instrumentCode CTP 原生合约编码。
+     * @param hedgeFlag 投机套保标志，默认投机。
+     * @return CTP 同步提交结果。
      */
-    void onTradeQueried(const std::optional<CThostFtdcTradeField>& data, AsterError error, int requestId, bool isLast);
+    AsterError queryExchangeMarginRateAdjustments(
+        const std::string& instrumentCode = std::string(),
+        Aster::HedgeFlag hedgeFlag = Aster::HedgeFlag::Speculation);
 
+public:
     /**
-     * @brief 处理保证金率查询，空末行也会结束请求。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param error 响应错误信息。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
+     * @brief 查询合约手续费率。
+     * @param instrumentCode CTP 原生合约编码。
+     * @param exchangeCode 交易所代码。
+     * @param investUnitId 投资单元代码。
+     * @return CTP 同步提交结果。
      */
-    void onMarginRateQueried(const std::optional<CThostFtdcInstrumentMarginRateField>& data,
-                             AsterError error,
-                             int requestId,
-                             bool isLast);
+    AsterError queryCommissionRates(
+        const std::string& instrumentCode = std::string(),
+        const std::string& exchangeCode = std::string(),
+        const std::string& investUnitId = std::string());
 
     /**
-     * @brief 处理手续费率查询，空末行也会结束请求。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param error 响应错误信息。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
+     * @brief 查询报单手续费率。
+     * @param instrumentCode CTP 原生合约编码。
+     * @return CTP 同步提交结果。
      */
-    void onCommissionRateQueried(const std::optional<CThostFtdcInstrumentCommissionRateField>& data,
-                                 AsterError error,
-                                 int requestId,
-                                 bool isLast);
+    AsterError queryOrderCommissionRates(
+        const std::string& instrumentCode = std::string());
 
     /**
-     * @brief 处理结算单查询，空末行也会结束请求。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param error 响应错误信息。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
+     * @brief 查询期权合约手续费率。
+     * @param instrumentCode CTP 原生合约编码。
+     * @param exchangeCode 交易所代码。
+     * @param investUnitId 投资单元代码。
+     * @return CTP 同步提交结果。
      */
-    void onSettlementInfoQueried(const std::optional<CThostFtdcSettlementInfoField>& data,
-                                 AsterError error,
-                                 int requestId,
-                                 bool isLast);
+    AsterError queryOptionCommissionRates(
+        const std::string& instrumentCode = std::string(),
+        const std::string& exchangeCode = std::string(),
+        const std::string& investUnitId = std::string());
 
     /**
-     * @brief 处理结算确认记录查询，空末行也会结束请求。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param error 响应错误信息。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
+     * @brief 查询做市商合约手续费率。
+     * @param instrumentCode CTP 原生合约编码。
+     * @return CTP 同步提交结果。
      */
-    void onSettlementConfirmationQueried(const std::optional<CThostFtdcSettlementInfoConfirmField>& data,
-                                         AsterError error,
-                                         int requestId,
-                                         bool isLast);
+    AsterError queryMarketMakerCommissionRates(
+        const std::string& instrumentCode = std::string());
 
     /**
-     * @brief 处理最大报单数量查询，空末行也会结束请求。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param error 响应错误信息。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
+     * @brief 查询做市商期权合约手续费率。
+     * @param instrumentCode CTP 原生合约编码。
+     * @return CTP 同步提交结果。
      */
-    void onMaxOrderVolumeQueried(const std::optional<CThostFtdcQryMaxOrderVolumeField>& data,
-                                 AsterError error,
-                                 int requestId,
-                                 bool isLast);
+    AsterError queryMarketMakerOptionCommissionRates(
+        const std::string& instrumentCode = std::string());
 
+public:
     /**
-     * @brief 处理实时委托，未识别合约时通知核对。
-     *
-     * @param data 回报字段，查询结束时允许为空。
+     * @brief 注册多连接模式的用户终端信息。
+     * @param info 终端采集信息及被上报的用户身份。
+     * @return CTP 同步提交结果。
      */
-    void onOrderReceived(const CThostFtdcOrderField& data);
+    AsterError registerUserSystemInfo(const AsterUserSystemInfo& info);
 
     /**
-     * @brief 处理实时成交，未识别合约时通知核对。
-     *
-     * @param data 回报字段，查询结束时允许为空。
+     * @brief 上报操作员模式的用户终端信息。
+     * @param info 终端采集信息及被上报的用户身份。
+     * @return CTP 同步提交结果。
      */
-    void onTradeReceived(const CThostFtdcTradeField& data);
+    AsterError submitUserSystemInfo(const AsterUserSystemInfo& info);
 
+public:
     /**
-     * @brief 转发报单拒绝，保留请求关联。
-     *
-     * @param reference 报单引用或撤单操作引用。
-     * @param error 响应错误信息。
-     * @param requestId 柜台请求编号。
+     * @brief 预埋单录入。
+     * @param request 业务请求，预埋接口无备注和会话请求计数字段。
+     * @return CTP 同步提交结果。
      */
-    void onOrderInsertFailed(std::string reference, AsterError error, int requestId);
+    AsterError insertParkedOrder(const AsterOrderRequest& request);
 
     /**
-     * @brief 转发撤单拒绝，保留请求关联。
-     *
-     * @param reference 报单引用或撤单操作引用。
-     * @param error 响应错误信息。
-     * @param requestId 柜台请求编号。
+     * @brief 录入预埋撤单。
+     * @param action 操作目标，预埋接口无备注和会话请求计数字段。
+     * @return CTP 同步提交结果。
      */
-    void onOrderActionFailed(int reference, AsterError error, int requestId);
+    AsterError insertParkedOrderAction(const AsterOrderAction& action);
 
     /**
-     * @brief 转发柜台合约状态代码。
-     *
-     * @param exchange 交易所编码。
-     * @param code 原生合约编码。
-     * @param status 原生状态代码。
+     * @brief 删除预埋单。
+     * @param parkedOrderId 预埋单编号。
+     * @param investUnitId 投资单元代码。
+     * @return CTP 同步提交结果。
      */
-    void onInstrumentStatusChanged(std::string exchange, std::string code, std::string status);
+    AsterError removeParkedOrder(
+        const std::string& parkedOrderId,
+        const std::string& investUnitId = std::string());
 
-private:
     /**
-     * @brief 接收连接通知，仅向主线程投递自有数据。
+     * @brief 删除预埋撤单。
+     * @param parkedActionId 预埋撤单编号。
+     * @param investUnitId 投资单元代码。
+     * @return CTP 同步提交结果。
      */
-    void OnFrontConnected() override;
+    AsterError removeParkedOrderAction(
+        const std::string& parkedActionId,
+        const std::string& investUnitId = std::string());
 
+public:
     /**
-     * @brief 接收断线通知，仅向主线程投递自有数据。
-     *
-     * @param reason 断线原因码。
+     * @brief 执行宣告录入。
+     * @param request 业务请求。
+     * @return CTP 同步提交结果。
      */
-    void OnFrontDisconnected(int reason) override;
+    AsterError insertExecOrder(const AsterExecOrderRequest& request);
 
     /**
-     * @brief 接收心跳告警，仅向主线程投递自有数据。
-     *
-     * @param seconds 距最后一次接收的秒数。
+     * @brief 撤销执行宣告。
+     * @param action 操作目标。
+     * @return CTP 同步提交结果。
      */
-    void OnHeartBeatWarning(int seconds) override;
+    AsterError cancelExecOrder(const AsterExecOrderAction& action);
 
+public:
     /**
-     * @brief 接收客户端认证结果，仅向主线程投递自有数据。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param info 本次回调的错误信息，可为空。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
+     * @brief 询价录入。
+     * @param exchangeCode 交易所代码。
+     * @param instrumentCode CTP 原生合约编码。
+     * @param forQuoteRef 询价引用。
+     * @param investUnitId 投资单元代码。
+     * @return CTP 同步提交结果。
      */
-    void OnRspAuthenticate(CThostFtdcRspAuthenticateField* data,
-                           CThostFtdcRspInfoField* info,
-                           int requestId,
-                           bool isLast) override;
+    AsterError insertForQuote(
+        const std::string& exchangeCode,
+        const std::string& instrumentCode,
+        const std::string& forQuoteRef,
+        const std::string& investUnitId = std::string());
 
     /**
-     * @brief 接收登录结果，仅向主线程投递自有数据。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param info 本次回调的错误信息，可为空。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
+     * @brief 报价录入。
+     * @param request 业务请求。
+     * @return CTP 同步提交结果。
      */
-    void OnRspUserLogin(CThostFtdcRspUserLoginField* data,
-                        CThostFtdcRspInfoField* info,
-                        int requestId,
-                        bool isLast) override;
+    AsterError insertQuote(const AsterQuoteRequest& request);
 
     /**
-     * @brief 接收登出结果，仅向主线程投递自有数据。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param info 本次回调的错误信息，可为空。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
+     * @brief 撤销报价。
+     * @param action 操作目标。
+     * @return CTP 同步提交结果。
      */
-    void OnRspUserLogout(CThostFtdcUserLogoutField* data, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+    AsterError cancelQuote(const AsterQuoteAction& action);
 
     /**
-     * @brief 接收修改密码结果，仅向主线程投递自有数据。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param info 本次回调的错误信息，可为空。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
+     * @brief 批量撤单。
+     * @param action 操作目标。
+     * @return CTP 同步提交结果。
      */
-    void OnRspUserPasswordUpdate(CThostFtdcUserPasswordUpdateField* data,
-                                 CThostFtdcRspInfoField* info,
-                                 int requestId,
-                                 bool isLast) override;
+    AsterError cancelOrders(const AsterBatchOrderAction& action);
 
+public:
     /**
-     * @brief 接收结算确认结果，仅向主线程投递自有数据。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param info 本次回调的错误信息，可为空。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
+     * @brief 期权自对冲录入。
+     * @param request 业务请求。
+     * @return CTP 同步提交结果。
      */
-    void OnRspSettlementInfoConfirm(CThostFtdcSettlementInfoConfirmField* data,
-                                    CThostFtdcRspInfoField* info,
-                                    int requestId,
-                                    bool isLast) override;
+    AsterError insertOptionSelfClose(const AsterOptionSelfCloseRequest& request);
 
     /**
-     * @brief 接收通用错误，仅向主线程投递自有数据。
-     *
-     * @param info 本次回调的错误信息，可为空。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
+     * @brief 撤销期权自对冲。
+     * @param action 操作目标。
+     * @return CTP 同步提交结果。
      */
-    void OnRspError(CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+    AsterError cancelOptionSelfClose(const AsterOptionSelfCloseAction& action);
 
     /**
-     * @brief 接收交易所查询结果，仅向主线程投递自有数据。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param info 本次回调的错误信息，可为空。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
+     * @brief 提交组合申请。
+     * @param request 业务请求。
+     * @return CTP 同步提交结果。
      */
-    void OnRspQryExchange(CThostFtdcExchangeField* data, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+    AsterError insertCombination(const AsterCombinationRequest& request);
 
+public:
     /**
-     * @brief 接收品种查询结果，仅向主线程投递自有数据。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param info 本次回调的错误信息，可为空。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
+     * @brief 查询交易员报盘机。
+     * @param exchangeCode 交易所代码。
+     * @param participantId 会员代码。
+     * @param traderId 交易员代码。
+     * @return CTP 同步提交结果。
      */
-    void OnRspQryProduct(CThostFtdcProductField* data, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+    AsterError queryTraderOffers(
+        const std::string& exchangeCode = std::string(),
+        const std::string& participantId = std::string(),
+        const std::string& traderId = std::string());
 
     /**
-     * @brief 接收合约查询结果，仅向主线程投递自有数据。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param info 本次回调的错误信息，可为空。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
+     * @brief 查询转账银行。
+     * @param bankId 银行代码。
+     * @param branchId 分行代码。
+     * @return CTP 同步提交结果。
      */
-    void OnRspQryInstrument(CThostFtdcInstrumentField* data,
-                            CThostFtdcRspInfoField* info,
-                            int requestId,
-                            bool isLast) override;
+    AsterError queryTransferBanks(
+        const std::string& bankId = std::string(),
+        const std::string& branchId = std::string());
 
     /**
-     * @brief 接收投资者查询结果，仅向主线程投递自有数据。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param info 本次回调的错误信息，可为空。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
+     * @brief 查询客户通知。
+     * @return CTP 同步提交结果。
      */
-    void OnRspQryInvestor(CThostFtdcInvestorField* data, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+    AsterError queryNotices();
 
     /**
-     * @brief 接收资金账户查询结果，仅向主线程投递自有数据。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param info 本次回调的错误信息，可为空。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
+     * @brief 查询保证金监管系统经纪公司资金账户密钥。
+     * @return CTP 同步提交结果。
      */
-    void OnRspQryTradingAccount(CThostFtdcTradingAccountField* data,
-                                CThostFtdcRspInfoField* info,
-                                int requestId,
-                                bool isLast) override;
+    AsterError queryCfmmcAccountKey();
 
     /**
-     * @brief 接收持仓查询结果，仅向主线程投递自有数据。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param info 本次回调的错误信息，可为空。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
+     * @brief 查询仓单折抵信息。
+     * @param instrumentCode CTP 原生合约编码。
+     * @param exchangeCode 交易所代码。
+     * @param investUnitId 投资单元代码。
+     * @return CTP 同步提交结果。
      */
-    void OnRspQryInvestorPosition(CThostFtdcInvestorPositionField* data,
-                                  CThostFtdcRspInfoField* info,
-                                  int requestId,
-                                  bool isLast) override;
+    AsterError queryWarrantOffsets(
+        const std::string& instrumentCode = std::string(),
+        const std::string& exchangeCode = std::string(),
+        const std::string& investUnitId = std::string());
 
     /**
-     * @brief 接收持仓明细查询结果，仅向主线程投递自有数据。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param info 本次回调的错误信息，可为空。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
+     * @brief 查询投资者品种/跨品种保证金。
+     * @param exchangeCode 交易所代码。
+     * @param productGroupId 产品组编号。
+     * @param hedgeFlag 投机套保标志，默认投机。
+     * @param investUnitId 投资单元代码。
+     * @return CTP 同步提交结果。
      */
-    void OnRspQryInvestorPositionDetail(CThostFtdcInvestorPositionDetailField* data,
-                                        CThostFtdcRspInfoField* info,
-                                        int requestId,
-                                        bool isLast) override;
+    AsterError queryProductGroupMargins(
+        const std::string& exchangeCode = std::string(),
+        const std::string& productGroupId = std::string(),
+        Aster::HedgeFlag hedgeFlag = Aster::HedgeFlag::Speculation,
+        const std::string& investUnitId = std::string());
 
+public:
     /**
-     * @brief 接收委托查询结果，仅向主线程投递自有数据。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param info 本次回调的错误信息，可为空。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
+     * @brief 查询汇率。
+     * @param fromCurrency 原币种。
+     * @param toCurrency 目标币种。
+     * @return CTP 同步提交结果。
      */
-    void OnRspQryOrder(CThostFtdcOrderField* data, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+    AsterError queryExchangeRates(
+        const std::string& fromCurrency,
+        const std::string& toCurrency);
 
     /**
-     * @brief 接收成交查询结果，仅向主线程投递自有数据。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param info 本次回调的错误信息，可为空。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
+     * @brief 查询二级代理操作员银期权限。
+     * @param userId 用户代码。
+     * @param accountId 资金账号。
+     * @param currency 币种。
+     * @return CTP 同步提交结果。
      */
-    void OnRspQryTrade(CThostFtdcTradeField* data, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+    AsterError queryAgentAccountMappings(
+        const std::string& userId = std::string(),
+        const std::string& accountId = std::string(),
+        const std::string& currency = std::string());
 
     /**
-     * @brief 接收保证金率查询结果，仅向主线程投递自有数据。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param info 本次回调的错误信息，可为空。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
+     * @brief 查询产品报价汇率。
+     * @param exchangeCode 交易所代码。
+     * @param productCode 品种代码。
+     * @return CTP 同步提交结果。
      */
-    void OnRspQryInstrumentMarginRate(CThostFtdcInstrumentMarginRateField* data,
-                                      CThostFtdcRspInfoField* info,
-                                      int requestId,
-                                      bool isLast) override;
+    AsterError queryProductExchangeRates(
+        const std::string& exchangeCode = std::string(),
+        const std::string& productCode = std::string());
 
     /**
-     * @brief 接收手续费率查询结果，仅向主线程投递自有数据。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param info 本次回调的错误信息，可为空。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
+     * @brief 查询产品组。
+     * @param exchangeCode 交易所代码。
+     * @param productCode 品种代码。
+     * @return CTP 同步提交结果。
      */
-    void OnRspQryInstrumentCommissionRate(CThostFtdcInstrumentCommissionRateField* data,
-                                          CThostFtdcRspInfoField* info,
-                                          int requestId,
-                                          bool isLast) override;
+    AsterError queryProductGroups(
+        const std::string& exchangeCode = std::string(),
+        const std::string& productCode = std::string());
 
+public:
     /**
-     * @brief 接收结算单查询结果，仅向主线程投递自有数据。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param info 本次回调的错误信息，可为空。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
+     * @brief 查询二级代理商资金账户。
+     * @param accountId 资金账号。
+     * @param currency 币种。
+     * @param businessType 业务类型。
+     * @return CTP 同步提交结果。
      */
-    void OnRspQrySettlementInfo(CThostFtdcSettlementInfoField* data,
-                                CThostFtdcRspInfoField* info,
-                                int requestId,
-                                bool isLast) override;
+    AsterError queryAgentAccounts(
+        const std::string& accountId = std::string(),
+        const std::string& currency = std::string(),
+        Aster::BusinessType businessType = Aster::BusinessType::Unknown);
 
     /**
-     * @brief 接收结算确认记录查询结果，仅向主线程投递自有数据。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param info 本次回调的错误信息，可为空。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
+     * @brief 查询二级代理商资金校验模式。
+     * @return CTP 同步提交结果。
      */
-    void OnRspQrySettlementInfoConfirm(CThostFtdcSettlementInfoConfirmField* data,
-                                       CThostFtdcRspInfoField* info,
-                                       int requestId,
-                                       bool isLast) override;
+    AsterError queryAgentCheckModes();
 
     /**
-     * @brief 接收最大报单数量查询结果，仅向主线程投递自有数据。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param info 本次回调的错误信息，可为空。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
+     * @brief 查询二级代理商信息。
+     * @param agentId 代理商代码。
+     * @return CTP 同步提交结果。
      */
-    void OnRspQryMaxOrderVolume(CThostFtdcQryMaxOrderVolumeField* data,
-                                CThostFtdcRspInfoField* info,
-                                int requestId,
-                                bool isLast) override;
+    AsterError queryAgentTradeInfo(const std::string& agentId = std::string());
 
+public:
     /**
-     * @brief 接收报单错误响应，仅向主线程投递自有数据。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param info 本次回调的错误信息，可为空。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
+     * @brief 查询期权交易成本。
+     * @param query 期权成本参数。
+     * @return CTP 同步提交结果。
      */
-    void OnRspOrderInsert(CThostFtdcInputOrderField* data,
-                          CThostFtdcRspInfoField* info,
-                          int requestId,
-                          bool isLast) override;
+    AsterError queryOptionTradeCosts(const AsterOptionCostQuery& query);
 
     /**
-     * @brief 接收报单错误通知，仅向主线程投递自有数据。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param info 本次回调的错误信息，可为空。
+     * @brief 查询执行宣告。
+     * @param instrumentCode CTP 原生合约编码。
+     * @param exchangeCode 交易所代码。
+     * @param execOrderSysId 执行宣告系统编号。
+     * @param startTime 起始时间。
+     * @param endTime 截止时间。
+     * @return CTP 同步提交结果。
      */
-    void OnErrRtnOrderInsert(CThostFtdcInputOrderField* data, CThostFtdcRspInfoField* info) override;
+    AsterError queryExecOrders(
+        const std::string& instrumentCode = std::string(),
+        const std::string& exchangeCode = std::string(),
+        const std::string& execOrderSysId = std::string(),
+        const AsterTime& startTime = AsterTime(),
+        const AsterTime& endTime = AsterTime());
 
     /**
-     * @brief 接收撤单错误响应，仅向主线程投递自有数据。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param info 本次回调的错误信息，可为空。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否最后一条。
+     * @brief 查询询价。
+     * @param instrumentCode CTP 原生合约编码。
+     * @param exchangeCode 交易所代码。
+     * @param investUnitId 投资单元代码。
+     * @param startTime 起始时间。
+     * @param endTime 截止时间。
+     * @return CTP 同步提交结果。
      */
-    void OnRspOrderAction(CThostFtdcInputOrderActionField* data,
-                          CThostFtdcRspInfoField* info,
-                          int requestId,
-                          bool isLast) override;
+    AsterError queryForQuotes(
+        const std::string& instrumentCode = std::string(),
+        const std::string& exchangeCode = std::string(),
+        const std::string& investUnitId = std::string(),
+        const AsterTime& startTime = AsterTime(),
+        const AsterTime& endTime = AsterTime());
 
     /**
-     * @brief 接收撤单错误通知，仅向主线程投递自有数据。
-     *
-     * @param data 回报字段，查询结束时允许为空。
-     * @param info 本次回调的错误信息，可为空。
+     * @brief 查询报价。
+     * @param instrumentCode CTP 原生合约编码。
+     * @param exchangeCode 交易所代码。
+     * @param quoteSysId 报价系统编号。
+     * @param investUnitId 投资单元代码。
+     * @param startTime 起始时间。
+     * @param endTime 截止时间。
+     * @return CTP 同步提交结果。
      */
-    void OnErrRtnOrderAction(CThostFtdcOrderActionField* data, CThostFtdcRspInfoField* info) override;
+    AsterError queryQuotes(
+        const std::string& instrumentCode = std::string(),
+        const std::string& exchangeCode = std::string(),
+        const std::string& quoteSysId = std::string(),
+        const std::string& investUnitId = std::string(),
+        const AsterTime& startTime = AsterTime(),
+        const AsterTime& endTime = AsterTime());
 
     /**
-     * @brief 接收柜台实时通知，仅向主线程投递自有数据。
-     *
-     * @param data 回报字段，查询结束时允许为空。
+     * @brief 查询期权自对冲。
+     * @param instrumentCode CTP 原生合约编码。
+     * @param exchangeCode 交易所代码。
+     * @param selfCloseSysId 自对冲系统编号。
+     * @param startTime 起始时间。
+     * @param endTime 截止时间。
+     * @return CTP 同步提交结果。
      */
-    void OnRtnOrder(CThostFtdcOrderField* data) override;
+    AsterError queryOptionSelfCloses(
+        const std::string& instrumentCode = std::string(),
+        const std::string& exchangeCode = std::string(),
+        const std::string& selfCloseSysId = std::string(),
+        const AsterTime& startTime = AsterTime(),
+        const AsterTime& endTime = AsterTime());
 
+public:
     /**
-     * @brief 接收柜台实时通知，仅向主线程投递自有数据。
-     *
-     * @param data 回报字段，查询结束时允许为空。
+     * @brief 查询组合合约安全系数。
+     * @param instrumentCode CTP 原生合约编码。
+     * @param exchangeCode 交易所代码。
+     * @return CTP 同步提交结果。
      */
-    void OnRtnTrade(CThostFtdcTradeField* data) override;
+    AsterError queryCombinationGuards(
+        const std::string& instrumentCode = std::string(),
+        const std::string& exchangeCode = std::string());
 
     /**
-     * @brief 接收柜台实时通知，仅向主线程投递自有数据。
-     *
-     * @param data 回报字段，查询结束时允许为空。
+     * @brief 查询申请组合。
+     * @param instrumentCode CTP 原生合约编码。
+     * @param exchangeCode 交易所代码。
+     * @param investUnitId 投资单元代码。
+     * @return CTP 同步提交结果。
      */
-    void OnRtnInstrumentStatus(CThostFtdcInstrumentStatusField* data) override;
+    AsterError queryCombinations(
+        const std::string& instrumentCode = std::string(),
+        const std::string& exchangeCode = std::string(),
+        const std::string& investUnitId = std::string());
 
-private:
+public:
     /**
-     * @brief 按固定字段容量读取，避免越过非零结尾缓冲区。
-     *
-     * @param source 柜台字符数组。
-     *
-     * @return 字段的自有字节副本。
+     * @brief 查询转账流水。
+     * @param accountId 资金账号。
+     * @param bankId 银行代码。
+     * @param currency 币种。
+     * @return CTP 同步提交结果。
      */
-    template<std::size_t N>
-    static std::string field(const char (&source)[N])
-    {
-        return std::string(source, strnlen_s(source, N));
-    }
+    AsterError queryTransferRecords(
+        const std::string& accountId = std::string(),
+        const std::string& bankId = std::string(),
+        const std::string& currency = std::string());
 
     /**
-     * @brief 写入柜台字符数组，不允许截断。
-     *
-     * @param target 请求字段。
-     * @param text 待写入字节。
-     *
-     * @return 超长或含嵌入空字符时返回假。
+     * @brief 查询银期签约关系。
+     * @param accountId 资金账号。
+     * @param bankId 银行代码。
+     * @param branchId 分行代码。
+     * @param currency 币种。
+     * @return CTP 同步提交结果。
      */
-    template<std::size_t N>
-    static bool writeField(char (&target)[N], const std::string& text)
-    {
-        if (text.size() >= N || text.find('\0') != std::string::npos)
-        {
-            return false;
-        }
-        std::memcpy(target, text.data(), text.size());
-        target[text.size()] = '\0';
-        return true;
-    }
+    AsterError queryBankRegistrations(
+        const std::string& accountId = std::string(),
+        const std::string& bankId = std::string(),
+        const std::string& branchId = std::string(),
+        const std::string& currency = std::string());
 
     /**
-     * @brief 提取错误码，转换柜台错误说明。
-     *
-     * @param info 本次回调的错误信息，可为空。
-     *
-     * @return 错误快照，零错误码表示成功。
+     * @brief 查询签约银行。
+     * @param bankId 银行代码。
+     * @param branchId 分行代码。
+     * @return CTP 同步提交结果。
      */
-    static AsterError responseError(const CThostFtdcRspInfoField* info);
+    AsterError queryContractBanks(
+        const std::string& bankId = std::string(),
+        const std::string& branchId = std::string());
 
+public:
     /**
-     * @brief 转换缺省数值。
-     *
-     * @param value 待转换的值。
-     *
-     * @return 正常数值或 NaN。
+     * @brief 查询预埋单。
+     * @param instrumentCode CTP 原生合约编码。
+     * @param exchangeCode 交易所代码。
+     * @param investUnitId 投资单元代码。
+     * @return CTP 同步提交结果。
      */
-    static double number(double value) noexcept;
+    AsterError queryParkedOrders(
+        const std::string& instrumentCode = std::string(),
+        const std::string& exchangeCode = std::string(),
+        const std::string& investUnitId = std::string());
 
     /**
-     * @brief 将GBK 转换为 UTF-8。
-     *
-     * @param text 待转换的字符串。
-     *
-     * @return 转换失败时返回空字符串。
+     * @brief 查询预埋撤单。
+     * @param instrumentCode CTP 原生合约编码。
+     * @param exchangeCode 交易所代码。
+     * @param investUnitId 投资单元代码。
+     * @return CTP 同步提交结果。
      */
-    static std::string fromGbk(const std::string& text);
+    AsterError queryParkedOrderActions(
+        const std::string& instrumentCode = std::string(),
+        const std::string& exchangeCode = std::string(),
+        const std::string& investUnitId = std::string());
 
     /**
-     * @brief 将UTF-8 转换为 GBK。
-     *
-     * @param text 待转换的字符串。
-     *
-     * @return 转换失败时返回空字符串。
+     * @brief 查询交易通知。
+     * @param investUnitId 投资单元代码。
+     * @return CTP 同步提交结果。
      */
-    static std::string toGbk(const std::string& text);
+    AsterError queryTradingNotices(const std::string& investUnitId = std::string());
 
+public:
     /**
-     * @brief 转换柜台 ProductType 编码。
-     *
-     * @param value 待转换的值。
-     *
-     * @return 无法识别时返回 Unknown。
+     * @brief 查询经纪公司交易参数。
+     * @param accountId 资金账号。
+     * @param currency 币种。
+     * @return CTP 同步提交结果。
      */
-    static Aster::ProductType toProductType(char value) noexcept;
+    AsterError queryBrokerTradingParams(
+        const std::string& accountId = std::string(),
+        const std::string& currency = std::string());
 
     /**
-     * @brief 转换柜台 InstrumentLifePhase 编码。
-     *
-     * @param value 待转换的值。
-     *
-     * @return 无法识别时返回 Unknown。
+     * @brief 查询经纪公司交易算法。
+     * @param instrumentCode CTP 原生合约编码。
+     * @param exchangeCode 交易所代码。
+     * @return CTP 同步提交结果。
      */
-    static Aster::InstrumentLifePhase toInstrumentLifePhase(char value) noexcept;
+    AsterError queryBrokerTradingAlgos(
+        const std::string& instrumentCode = std::string(),
+        const std::string& exchangeCode = std::string());
 
     /**
-     * @brief 转换柜台 PositionType 编码。
-     *
-     * @param value 待转换的值。
-     *
-     * @return 无法识别时返回 Unknown。
+     * @brief 查询监控中心用户令牌。
+     * @param investUnitId 投资单元代码。
+     * @return CTP 同步提交结果。
      */
-    static Aster::PositionType toPositionType(char value) noexcept;
+    AsterError queryCfmmcAccountToken(const std::string& investUnitId = std::string());
 
+public:
     /**
-     * @brief 转换柜台 PositionDateType 编码。
-     *
-     * @param value 待转换的值。
-     *
-     * @return 无法识别时返回 Unknown。
+     * @brief 发起银行转期货。
+     * @param request 业务请求。
+     * @return CTP 同步提交结果。
      */
-    static Aster::PositionDateType toPositionDateType(char value) noexcept;
+    AsterError transferBankToFuture(const AsterBankTransferRequest& request);
 
     /**
-     * @brief 转换柜台 Direction 编码。
-     *
-     * @param value 待转换的值。
-     *
-     * @return 无法识别时返回 Unknown。
+     * @brief 发起期货转银行。
+     * @param request 业务请求。
+     * @return CTP 同步提交结果。
      */
-    static Aster::Direction toDirection(char value) noexcept;
+    AsterError transferFutureToBank(const AsterBankTransferRequest& request);
 
     /**
-     * @brief 转换 Direction 为柜台编码。
-     *
-     * @param value 待转换的值。
-     *
-     * @return 无法识别时返回空字符。
+     * @brief 查询银行余额。
+     * @param request 业务请求。
+     * @return CTP 同步提交结果。
      */
-    static char encode(Aster::Direction value) noexcept;
+    AsterError queryBankBalance(const AsterBankBalanceRequest& request);
 
+public:
     /**
-     * @brief 转换柜台 OffsetFlag 编码。
-     *
-     * @param value 待转换的值。
-     *
-     * @return 无法识别时返回 Unknown。
+     * @brief 查询组合优惠比例。
+     * @param instrumentCode CTP 原生合约编码。
+     * @param exchangeCode 交易所代码。
+     * @return CTP 同步提交结果。
      */
-    static Aster::OffsetFlag toOffsetFlag(char value) noexcept;
+    AsterError queryCombinationDiscounts(
+        const std::string& instrumentCode = std::string(),
+        const std::string& exchangeCode = std::string());
 
     /**
-     * @brief 转换 OffsetFlag 为柜台编码。
-     *
-     * @param value 待转换的值。
-     *
-     * @return 无法识别时返回空字符。
+     * @brief 投资者风险结算持仓查询。
+     * @param instrumentCode CTP 原生合约编码。
+     * @return CTP 同步提交结果。
      */
-    static char encode(Aster::OffsetFlag value) noexcept;
+    AsterError queryRiskSettlementPositions(const std::string& instrumentCode = std::string());
 
     /**
-     * @brief 转换柜台 HedgeFlag 编码。
-     *
-     * @param value 待转换的值。
-     *
-     * @return 无法识别时返回 Unknown。
+     * @brief 风险结算产品查询。
+     * @param productCode 品种代码。
+     * @return CTP 同步提交结果。
      */
-    static Aster::HedgeFlag toHedgeFlag(char value) noexcept;
+    AsterError queryRiskSettlementProductStatus(const std::string& productCode = std::string());
 
+public:
     /**
-     * @brief 转换 HedgeFlag 为柜台编码。
-     *
-     * @param value 待转换的值。
-     *
-     * @return 无法识别时返回空字符。
+     * @brief SPBM期货合约参数查询。
+     * @param instrumentCode CTP 原生合约编码。
+     * @param exchangeCode 交易所代码。
+     * @param productFamilyCode 产品系列代码。
+     * @return CTP 同步提交结果。
      */
-    static char encode(Aster::HedgeFlag value) noexcept;
+    AsterError querySpbmFutureParameters(
+        const std::string& instrumentCode = std::string(),
+        const std::string& exchangeCode = std::string(),
+        const std::string& productFamilyCode = std::string());
 
     /**
-     * @brief 转换柜台 OrderPriceType 编码。
-     *
-     * @param value 待转换的值。
-     *
-     * @return 无法识别时返回 Unknown。
+     * @brief SPBM期权合约参数查询。
+     * @param instrumentCode CTP 原生合约编码。
+     * @param exchangeCode 交易所代码。
+     * @param productFamilyCode 产品系列代码。
+     * @return CTP 同步提交结果。
      */
-    static Aster::OrderPriceType toOrderPriceType(char value) noexcept;
+    AsterError querySpbmOptionParameters(
+        const std::string& instrumentCode = std::string(),
+        const std::string& exchangeCode = std::string(),
+        const std::string& productFamilyCode = std::string());
 
     /**
-     * @brief 转换 OrderPriceType 为柜台编码。
-     *
-     * @param value 待转换的值。
-     *
-     * @return 无法识别时返回空字符。
+     * @brief SPBM品种内对锁仓折扣参数查询。
+     * @param exchangeCode 交易所代码。
+     * @param productFamilyCode 产品系列代码。
+     * @return CTP 同步提交结果。
      */
-    static char encode(Aster::OrderPriceType value) noexcept;
+    AsterError querySpbmIntraParameters(
+        const std::string& exchangeCode = std::string(),
+        const std::string& productFamilyCode = std::string());
 
     /**
-     * @brief 转换柜台 TimeCondition 编码。
-     *
-     * @param value 待转换的值。
-     *
-     * @return 无法识别时返回 Unknown。
+     * @brief SPBM跨品种抵扣参数查询。
+     * @param exchangeCode 交易所代码。
+     * @param firstFamilyCode 第一产品系列代码。
+     * @param secondFamilyCode 第二产品系列代码。
+     * @return CTP 同步提交结果。
      */
-    static Aster::TimeCondition toTimeCondition(char value) noexcept;
+    AsterError querySpbmInterParameters(
+        const std::string& exchangeCode = std::string(),
+        const std::string& firstFamilyCode = std::string(),
+        const std::string& secondFamilyCode = std::string());
 
     /**
-     * @brief 转换 TimeCondition 为柜台编码。
-     *
-     * @param value 待转换的值。
-     *
-     * @return 无法识别时返回空字符。
+     * @brief SPBM组合保证金套餐查询。
+     * @param exchangeCode 交易所代码。
+     * @param portfolioDefinitionId 投资组合定义编号。
+     * @param productFamilyCode 产品系列代码。
+     * @return CTP 同步提交结果。
      */
-    static char encode(Aster::TimeCondition value) noexcept;
+    AsterError querySpbmPortfolioDefinitions(
+        const std::string& exchangeCode = std::string(),
+        int portfolioDefinitionId = 0,
+        const std::string& productFamilyCode = std::string());
 
     /**
-     * @brief 转换柜台 VolumeCondition 编码。
-     *
-     * @param value 待转换的值。
-     *
-     * @return 无法识别时返回 Unknown。
+     * @brief 投资者SPBM套餐选择查询。
+     * @param exchangeCode 交易所代码。
+     * @return CTP 同步提交结果。
      */
-    static Aster::VolumeCondition toVolumeCondition(char value) noexcept;
+    AsterError querySpbmInvestorPortfolios(const std::string& exchangeCode = std::string());
 
     /**
-     * @brief 转换 VolumeCondition 为柜台编码。
-     *
-     * @param value 待转换的值。
-     *
-     * @return 无法识别时返回空字符。
+     * @brief 投资者新型组合保证金系数查询。
+     * @param exchangeCode 交易所代码。
+     * @param productGroupId 产品组编号。
+     * @return CTP 同步提交结果。
      */
-    static char encode(Aster::VolumeCondition value) noexcept;
+    AsterError queryInvestorPortfolioMarginRatios(
+        const std::string& exchangeCode = std::string(),
+        const std::string& productGroupId = std::string());
 
     /**
-     * @brief 转换柜台 ContingentCondition 编码。
-     *
-     * @param value 待转换的值。
-     *
-     * @return 无法识别时返回 Unknown。
+     * @brief 投资者产品SPBM明细查询。
+     * @param exchangeCode 交易所代码。
+     * @param productFamilyCode 产品系列代码。
+     * @return CTP 同步提交结果。
      */
-    static Aster::ContingentCondition toContingentCondition(char value) noexcept;
+    AsterError queryInvestorProductSpbmDetails(
+        const std::string& exchangeCode = std::string(),
+        const std::string& productFamilyCode = std::string());
 
+public:
     /**
-     * @brief 转换 ContingentCondition 为柜台编码。
-     *
-     * @param value 待转换的值。
-     *
-     * @return 无法识别时返回空字符。
+     * @brief 投资者商品组SPMM记录查询。
+     * @param commodityId 商品编号。
+     * @return CTP 同步提交结果。
      */
-    static char encode(Aster::ContingentCondition value) noexcept;
+    AsterError queryInvestorCommoditySpmmMargins(const std::string& commodityId = std::string());
 
     /**
-     * @brief 转换柜台 ForceCloseReason 编码。
-     *
-     * @param value 待转换的值。
-     *
-     * @return 无法识别时返回 Unknown。
+     * @brief 投资者商品群SPMM记录查询。
+     * @param commodityGroupId 商品群编号。
+     * @return CTP 同步提交结果。
      */
-    static Aster::ForceCloseReason toForceCloseReason(char value) noexcept;
+    AsterError queryInvestorCommodityGroupSpmmMargins(const std::string& commodityGroupId = std::string());
 
     /**
-     * @brief 转换 ForceCloseReason 为柜台编码。
-     *
-     * @param value 待转换的值。
-     *
-     * @return 无法识别时返回空字符。
+     * @brief SPMM合约参数查询。
+     * @param instrumentCode CTP 原生合约编码。
+     * @return CTP 同步提交结果。
      */
-    static char encode(Aster::ForceCloseReason value) noexcept;
+    AsterError querySpmmInstrumentParameters(const std::string& instrumentCode = std::string());
 
     /**
-     * @brief 转换柜台 OrderStatus 编码。
-     *
-     * @param value 待转换的值。
-     *
-     * @return 无法识别时返回 Unknown。
+     * @brief SPMM产品参数查询。
+     * @param productCode 品种代码。
+     * @return CTP 同步提交结果。
      */
-    static Aster::OrderStatus toOrderStatus(char value) noexcept;
+    AsterError querySpmmProductParameters(const std::string& productCode = std::string());
 
     /**
-     * @brief 转换柜台 OrderSubmitStatus 编码。
-     *
-     * @param value 待转换的值。
-     *
-     * @return 无法识别时返回 Unknown。
+     * @brief SPBM附加跨品种抵扣参数查询。
+     * @param exchangeCode 交易所代码。
+     * @param firstFamilyCode 第一产品系列代码。
+     * @param secondFamilyCode 第二产品系列代码。
+     * @return CTP 同步提交结果。
      */
-    static Aster::OrderSubmitStatus toOrderSubmitStatus(char value) noexcept;
+    AsterError querySpbmAdditionalInterParameters(
+        const std::string& exchangeCode = std::string(),
+        const std::string& firstFamilyCode = std::string(),
+        const std::string& secondFamilyCode = std::string());
 
+public:
     /**
-     * @brief 转换柜台 OrderSource 编码。
-     *
-     * @param value 待转换的值。
-     *
-     * @return 无法识别时返回 Unknown。
+     * @brief RCAMS产品组合信息查询。
+     * @param productCode 品种代码。
+     * @param combinationProductCode 组合产品编码。
+     * @param productGroupId 产品组编号。
+     * @return CTP 同步提交结果。
      */
-    static Aster::OrderSource toOrderSource(char value) noexcept;
+    AsterError queryRcamsCombinationProducts(
+        const std::string& productCode = std::string(),
+        const std::string& combinationProductCode = std::string(),
+        const std::string& productGroupId = std::string());
 
     /**
-     * @brief 转换柜台 OrderType 编码。
-     *
-     * @param value 待转换的值。
-     *
-     * @return 无法识别时返回 Unknown。
+     * @brief RCAMS同合约风险对冲参数查询。
+     * @param productCode 品种代码。
+     * @return CTP 同步提交结果。
      */
-    static Aster::OrderType toOrderType(char value) noexcept;
+    AsterError queryRcamsInstrumentParameters(const std::string& productCode = std::string());
 
     /**
-     * @brief 转换柜台 TradeType 编码。
-     *
-     * @param value 待转换的值。
-     *
-     * @return 无法识别时返回 Unknown。
+     * @brief RCAMS品种内风险对冲参数查询。
+     * @param combinationProductCode 组合产品编码。
+     * @return CTP 同步提交结果。
      */
-    static Aster::TradeType toTradeType(char value) noexcept;
+    AsterError queryRcamsIntraParameters(const std::string& combinationProductCode = std::string());
 
     /**
-     * @brief 转换柜台 PriceSource 编码。
-     *
-     * @param value 待转换的值。
-     *
-     * @return 无法识别时返回 Unknown。
+     * @brief RCAMS跨品种风险折抵参数查询。
+     * @param productGroupId 产品组编号。
+     * @param firstCombinationProduct 第一组合产品。
+     * @param secondCombinationProduct 第二组合产品。
+     * @return CTP 同步提交结果。
      */
-    static Aster::PriceSource toPriceSource(char value) noexcept;
+    AsterError queryRcamsInterParameters(
+        const std::string& productGroupId = std::string(),
+        const std::string& firstCombinationProduct = std::string(),
+        const std::string& secondCombinationProduct = std::string());
 
     /**
-     * @brief 转换柜台 TradeSource 编码。
-     *
-     * @param value 待转换的值。
-     *
-     * @return 无法识别时返回 Unknown。
+     * @brief RCAMS空头期权风险调整参数查询。
+     * @param combinationProductCode 组合产品编码。
+     * @return CTP 同步提交结果。
      */
-    static Aster::TradeSource toTradeSource(char value) noexcept;
+    AsterError queryRcamsShortOptionAdjustments(const std::string& combinationProductCode = std::string());
 
     /**
-     * @brief 转换柜台 TradingRole 编码。
-     *
-     * @param value 待转换的值。
-     *
-     * @return 无法识别时返回 Unknown。
+     * @brief RCAMS策略组合持仓查询。
+     * @param instrumentCode CTP 原生合约编码。
+     * @param combinationCode 组合合约编码。
+     * @return CTP 同步提交结果。
      */
-    static Aster::TradingRole toTradingRole(char value) noexcept;
+    AsterError queryRcamsInvestorCombinationPositions(
+        const std::string& instrumentCode = std::string(),
+        const std::string& combinationCode = std::string());
 
     /**
-     * @brief 转换柜台 PositionDirection 编码。
-     *
-     * @param value 待转换的值。
-     *
-     * @return 无法识别时返回 Unknown。
+     * @brief 投资者品种RCAMS保证金查询。
+     * @param combinationProductCode 组合产品编码。
+     * @param productGroupId 产品组编号。
+     * @return CTP 同步提交结果。
      */
-    static Aster::PositionDirection toPositionDirection(char value) noexcept;
+    AsterError queryInvestorProductRcamsMargins(
+        const std::string& combinationProductCode = std::string(),
+        const std::string& productGroupId = std::string());
 
+public:
     /**
-     * @brief 转换柜台 PositionDate 编码。
-     *
-     * @param value 待转换的值。
-     *
-     * @return 无法识别时返回 Unknown。
+     * @brief RULE合约保证金参数查询。
+     * @param instrumentCode CTP 原生合约编码。
+     * @param exchangeCode 交易所代码。
+     * @return CTP 同步提交结果。
      */
-    static Aster::PositionDate toPositionDate(char value) noexcept;
+    AsterError queryRuleInstrumentParameters(
+        const std::string& instrumentCode = std::string(),
+        const std::string& exchangeCode = std::string());
 
     /**
-     * @brief 转换柜台 SpecialPositionType 编码。
-     *
-     * @param value 待转换的值。
-     *
-     * @return 无法识别时返回 Unknown。
+     * @brief RULE品种内对锁仓折扣参数查询。
+     * @param exchangeCode 交易所代码。
+     * @param productFamilyCode 产品系列代码。
+     * @return CTP 同步提交结果。
      */
-    static Aster::SpecialPositionType toSpecialPositionType(char value) noexcept;
+    AsterError queryRuleIntraParameters(
+        const std::string& exchangeCode = std::string(),
+        const std::string& productFamilyCode = std::string());
 
     /**
-     * @brief 转换柜台 BusinessType 编码。
-     *
-     * @param value 待转换的值。
-     *
-     * @return 无法识别时返回 Unknown。
+     * @brief RULE跨品种抵扣参数查询。
+     * @param exchangeCode 交易所代码。
+     * @param firstFamilyCode 第一产品系列代码。
+     * @param secondFamilyCode 第二产品系列代码。
+     * @param commodityGroupId 商品群编号。
+     * @return CTP 同步提交结果。
      */
-    static Aster::BusinessType toBusinessType(char value) noexcept;
+    AsterError queryRuleInterParameters(
+        const std::string& exchangeCode = std::string(),
+        const std::string& firstFamilyCode = std::string(),
+        const std::string& secondFamilyCode = std::string(),
+        int commodityGroupId = 0);
 
     /**
-     * @brief 转换柜台 InvestorRange 编码。
-     *
-     * @param value 待转换的值。
-     *
-     * @return 无法识别时返回 Unknown。
+     * @brief 投资者产品RULE保证金查询。
+     * @param exchangeCode 交易所代码。
+     * @param productFamilyCode 产品系列代码。
+     * @param commodityGroupId 商品群编号。
+     * @return CTP 同步提交结果。
      */
-    static Aster::InvestorRange toInvestorRange(char value) noexcept;
+    AsterError queryInvestorProductRuleMargins(
+        const std::string& exchangeCode = std::string(),
+        const std::string& productFamilyCode = std::string(),
+        int commodityGroupId = 0);
 
     /**
-     * @brief 转换柜台 IdCardType 编码。
-     *
-     * @param value 待转换的值。
-     *
-     * @return 无法识别时返回 Unknown。
+     * @brief 查询投资者组合保证金设置。
+     * @param exchangeCode 交易所代码。
+     * @return CTP 同步提交结果。
      */
-    static Aster::IdCardType toIdCardType(char value) noexcept;
+    AsterError queryInvestorPortfolioSettings(const std::string& exchangeCode = std::string());
 
 private:
     AsterTdApi(const AsterTdApi&) = delete;
     AsterTdApi& operator=(const AsterTdApi&) = delete;
-    AsterTdApi(AsterTdApi&&) = delete;
-    AsterTdApi& operator=(AsterTdApi&&) = delete;
 
 private:
-    const std::thread::id m_ownerThread; ///< 主线程。
     CThostFtdcTraderApi* m_api; ///< 由 Release 释放的交易实例。
-    std::shared_ptr<const AsterCtpAddress> m_session; ///< 排队回调借用本次启动的弱引用。
-    AsterCtpAddress m_nameServer; ///< 名字服务器。
-    std::string m_registeredAddress; ///< 注册期间有效的地址缓冲区。
-    CThostFtdcFensUserInfoField m_fensUserInfo; ///< FENS 配置。
-    std::string m_brokerId; ///< 当前经纪公司。
-    std::string m_userId; ///< 当前登录用户。
-    std::string m_investorId; ///< 默认与登录用户相同，投资者查询成功后校正。
-    Aster::CtpState m_state; ///< 连接及登录状态。
-    bool m_authenticated; ///< 当前连接认证结果。
-    AsterDate m_tradingDate; ///< 柜台交易日。
-    int m_frontId; ///< 登录前置编号。
-    int m_sessionId; ///< 交易会话编号。
-    std::string m_maxOrderRef; ///< 登录回报中的最大报单引用。
-    int m_requestId; ///< SDK 请求序号。
-    int m_pendingId; ///< 在途会话或查询请求编号，零表示空闲。
-    const void* m_pendingEvent; ///< 待完成的静态事件标识，仅比较地址。
-    std::unordered_map<std::string, std::string> m_nativeCodes; ///< 标准合约编码到原生编码。
-    std::unordered_map<std::string, std::string> m_standardCodes; ///< 原生合约编码到标准编码。
-    std::string m_settlementBytes; ///< 待拼接的结算单原始字节。
-    std::vector<std::pair<AsterInstrument, std::string>> m_instruments; ///< 成功结束前暂存本次合约映射。
-    bool m_fullQuery; ///< 全量合约查询完成后替换旧映射。
-    std::unordered_map<std::string, std::string> m_exchanges; ///< 标准合约所属交易所，用于校验报单和撤单。
+    AsterTdConfig m_config; ///< 当前接入配置及最近一次提交成功的登录账户。
+    int m_requestId; ///< 本实例的请求编号。
 };

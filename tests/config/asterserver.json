@@ -1,0 +1,13 @@
+{
+    "custom_config": {
+        "profile": "offline",
+        "market": {
+            "addresses": [
+                "tcp://localhost:1234",
+                "tcp://localhost:1235"
+            ],
+            "flowPath": "./offline-md/",
+            "multicast": false
+        }
+    }
+}

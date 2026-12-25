@@ -11,7 +11,7 @@ AsterPosition::AsterPosition()
     , m_investUnitId()
     , m_direction(Aster::PositionDirection::Unknown)
     , m_hedgeFlag(Aster::HedgeFlag::Unknown)
-    , m_positionDate(Aster::PositionDate::Unknown)
+    , m_positionDate(AsterPosition::DateType::Unknown)
     , m_volume(0)
     , m_yesterdayVolume(0)
     , m_todayVolume(0)
@@ -117,12 +117,12 @@ void AsterPosition::setHedgeFlag(Aster::HedgeFlag hedgeFlag) noexcept
     m_hedgeFlag = hedgeFlag;
 }
 
-Aster::PositionDate AsterPosition::positionDate() const noexcept
+AsterPosition::DateType AsterPosition::positionDate() const noexcept
 {
     return m_positionDate;
 }
 
-void AsterPosition::setPositionDate(Aster::PositionDate positionDate) noexcept
+void AsterPosition::setPositionDate(AsterPosition::DateType positionDate) noexcept
 {
     m_positionDate = positionDate;
 }
@@ -456,7 +456,7 @@ bool AsterPosition::isValid() const noexcept
         return false;
     }
     if (m_direction <= Aster::PositionDirection::Unknown || m_direction > Aster::PositionDirection::Short ||
-        m_positionDate <= Aster::PositionDate::Unknown || m_positionDate > Aster::PositionDate::History ||
+        m_positionDate <= AsterPosition::DateType::Unknown || m_positionDate > AsterPosition::DateType::History ||
         m_hedgeFlag <= Aster::HedgeFlag::Unknown || m_hedgeFlag > Aster::HedgeFlag::MarketMaker)
     {
         return false;
@@ -497,7 +497,7 @@ bool AsterPosition::isEmpty() const noexcept
     return m_brokerId.empty() && m_investorId.empty() && m_exchangeCode.empty() &&
            m_instrumentCode.empty() && m_investUnitId.empty() &&
            m_direction == Aster::PositionDirection::Unknown && m_hedgeFlag == Aster::HedgeFlag::Unknown &&
-           m_positionDate == Aster::PositionDate::Unknown && m_volume == 0 && m_yesterdayVolume == 0 &&
+           m_positionDate == AsterPosition::DateType::Unknown && m_volume == 0 && m_yesterdayVolume == 0 &&
            m_todayVolume == 0 && m_openVolume == 0 && m_closeVolume == 0 && m_longFrozen == 0 &&
            m_shortFrozen == 0 && std::isnan(m_longFrozenAmount) && std::isnan(m_shortFrozenAmount) &&
            std::isnan(m_frozenMargin) && std::isnan(m_frozenCash) && std::isnan(m_frozenCommission) &&
@@ -527,12 +527,12 @@ bool AsterPosition::isNet() const noexcept
 
 bool AsterPosition::isToday() const noexcept
 {
-    return m_positionDate == Aster::PositionDate::Today;
+    return m_positionDate == AsterPosition::DateType::Today;
 }
 
 bool AsterPosition::isHistory() const noexcept
 {
-    return m_positionDate == Aster::PositionDate::History;
+    return m_positionDate == AsterPosition::DateType::History;
 }
 
 bool AsterPosition::isSpeculation() const noexcept

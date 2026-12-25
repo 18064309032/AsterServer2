@@ -6,7 +6,7 @@
 #include "astertypedef.h"
 
 /**
- * @brief 普通期货单腿报单请求，合约编码采用系统标准编码。
+ * @brief 普通期货单腿报单请求，使用 CTP 原生合约编码。
  */
 class AsterOrderRequest
 {
@@ -17,48 +17,6 @@ public:
     AsterOrderRequest();
 
 public:
-    /**
-     * @brief 获取经纪公司代码。
-     *
-     * @return 本对象持有的只读字符串引用。
-     */
-    const std::string& brokerId() const noexcept;
-
-    /**
-     * @brief 设置经纪公司代码。
-     *
-     * @param brokerId 经纪公司代码。
-     */
-    void setBrokerId(const std::string& brokerId);
-
-    /**
-     * @brief 获取投资者代码。
-     *
-     * @return 本对象持有的只读字符串引用。
-     */
-    const std::string& investorId() const noexcept;
-
-    /**
-     * @brief 设置投资者代码。
-     *
-     * @param investorId 投资者代码。
-     */
-    void setInvestorId(const std::string& investorId);
-
-    /**
-     * @brief 获取用户代码。
-     *
-     * @return 本对象持有的只读字符串引用。
-     */
-    const std::string& userId() const noexcept;
-
-    /**
-     * @brief 设置用户代码。
-     *
-     * @param userId 用户代码。
-     */
-    void setUserId(const std::string& userId);
-
     /**
      * @brief 获取资金账号。
      *
@@ -102,18 +60,18 @@ public:
     void setExchangeCode(const std::string& exchangeCode);
 
     /**
-     * @brief 获取标准合约编码。
+     * @brief 获取CTP 原生合约编码。
      *
      * @return 本对象持有的只读字符串引用。
      */
-    const std::string& instrumentCode() const noexcept;
+    const std::string& nativeInstrumentCode() const noexcept;
 
     /**
-     * @brief 设置标准合约编码。
+     * @brief 设置CTP 原生合约编码。
      *
-     * @param instrumentCode 标准合约编码。
+     * @param nativeInstrumentCode CTP 原生合约编码。
      */
-    void setInstrumentCode(const std::string& instrumentCode);
+    void setNativeInstrumentCode(const std::string& nativeInstrumentCode);
 
     /**
      * @brief 获取报单引用。
@@ -128,20 +86,6 @@ public:
      * @param orderRef 报单引用。
      */
     void setOrderRef(const std::string& orderRef);
-
-    /**
-     * @brief 获取请求编号。
-     *
-     * @return 请求编号。
-     */
-    int requestId() const noexcept;
-
-    /**
-     * @brief 设置请求编号。
-     *
-     * @param requestId 请求编号。
-     */
-    void setRequestId(int requestId) noexcept;
 
     /**
      * @brief 获取币种代码。
@@ -551,16 +495,12 @@ private:
     static bool isValidCode(const std::string& code) noexcept;
 
 private:
-    std::string m_brokerId;                            ///< 经纪公司代码
-    std::string m_investorId;                          ///< 投资者代码
-    std::string m_userId;                              ///< 用户代码
     std::string m_accountId;                           ///< 资金账号
     std::string m_investUnitId;                        ///< 投资单元代码
     std::string m_exchangeCode;                        ///< 交易所编码
-    std::string m_instrumentCode;                      ///< 标准合约编码
+    std::string m_nativeInstrumentCode;                ///< CTP 原生合约编码
 
     std::string m_orderRef;                            ///< 报单引用
-    int m_requestId;                                   ///< 请求编号
     std::string m_currency;                            ///< 币种代码
     std::string m_clientId;                            ///< 交易编码
     std::string m_businessUnit;                        ///< 业务单元

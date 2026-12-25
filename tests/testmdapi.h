@@ -51,6 +51,22 @@ public:
      */
     const std::string& requests() const;
 
+    /**
+     * @brief 记录本次工厂调用，重置之前的启动记录。
+     *
+     * @param path 流文件目录。
+     * @param udp 是否使用 UDP。
+     * @param multicast 是否启用组播。
+     */
+    void beginStartup(const char* path, bool udp, bool multicast);
+
+    /**
+     * @brief 查询本次启动各步骤的调用顺序。
+     *
+     * @return 测试对象持有的启动记录。
+     */
+    const std::string& startup() const;
+
 public:
     /**
      * @brief 获取测试工厂使用的实例。
@@ -58,6 +74,8 @@ public:
      * @return 进程内的测试会话。
      */
     static TestMdApi& instance();
+
+    inline static bool failCreation = false; ///< 模拟 SDK 工厂创建失败。
 
 public:
     /**
@@ -85,19 +103,25 @@ public:
     const char* GetTradingDay() override;
 
     /**
-     * @brief 前置地址不用于网络连接。
+     * @brief 记录前置注册顺序。
+     *
+     * @param address 前置地址。
      */
-    void RegisterFront(char*) override;
+    void RegisterFront(char* address) override;
 
     /**
-     * @brief 不使用名字服务。
+     * @brief 记录名字服务器注册。
+     *
+     * @param address 名字服务器地址。
      */
-    void RegisterNameServer(char*) override;
+    void RegisterNameServer(char* address) override;
 
     /**
-     * @brief 不使用 FENS。
+     * @brief 记录测试用的 FENS 字段。
+     *
+     * @param user 注册信息。
      */
-    void RegisterFensUserInfo(CThostFtdcFensUserInfoField*) override;
+    void RegisterFensUserInfo(CThostFtdcFensUserInfoField* user) override;
 
     /**
      * @brief 记录回调对象。
@@ -187,5 +211,6 @@ private:
     int m_requestId; ///< 原始请求编号。
     int m_loginStatus; ///< 空凭据登录的同步提交结果。
     bool m_released; ///< 注销及释放顺序是否正确。
+    std::string m_startup; ///< 本次创建、注册和初始化记录。
     std::string m_requests; ///< 按提交顺序记录的合约。
 };

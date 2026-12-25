@@ -1,7 +1,5 @@
 #pragma once
 
-#include <memory>
-#include <thread>
 #include <string>
 #include <vector>
 
@@ -10,23 +8,27 @@
 #include "asterctpaddress.h"
 #include "asterdate.h"
 #include "astererror.h"
-#include "astereventkey.h"
-#include "astertypedef.h"
+#include "astermdconfig.h"
 
+class AsterEventEngine;
+class AsterMdSpi;
 class AsterMulticastInstrument;
 class AsterTick;
 
 /**
- * @brief 由服务独占的 CTP 行情接口。应用先创建后销毁，所有实例接口限构造它的应用主线程使用。
- * SDK 回调只投递自有快照。跨线程访问会话时抛出逻辑错误。
+ * @brief 由行情引擎独占的 CTP 行情接口。事件引擎先创建后销毁，调用方在应用主线程串行调用。
+ * SDK 回调只投递自有快照。停止或重启不会取消已入队的回调。
  */
 class AsterMdApi : private CThostFtdcMdSpi
 {
 public:
     /**
-     * @brief 创建未启动的行情接口。
+     * @brief 创建向指定接收方投递回调的行情接口。
+     *
+     * @param eventEngine 借用的非空事件引擎指针。
+     * @param spi 借用的非空接收方指针，须存活至排队任务全部结束。
      */
-    AsterMdApi();
+    AsterMdApi(AsterEventEngine* eventEngine, AsterMdSpi* spi);
 
     /**
      * @brief 在应用主线程停止会话并释放 SDK 实例。
@@ -37,106 +39,63 @@ public:
     /**
      * @brief 使用默认流文件目录启动行情前置连接。
      *
-     * @param address 前置地址，配置名字服务器时优先使用名字服务器。
+     * @param address 单个行情前置地址。
      *
-     * @return 成功表示连接已启动，连接成功后投递 MdConnected。
+     * @return 成功表示连接已启动，连接成功后投递 AsterMdSpi::onConnected。
      */
-    AsterError start(const AsterCtpAddress& address);
+    AsterError init(const AsterCtpAddress& address);
 
     /**
      * @brief 在应用主线程启动行情，首次连接及重连成功后均由调用方显式登录。
      *
-     * @param address 前置地址，协议决定是否启用 UDP。
-     * @param flowPath SDK 流文件目录，空字符串表示默认目录。
-     * @param multicast 是否启用组播。
+     * @param config 本次启动配置，返回后可销毁。配置名字服务器时只注册名字服务器，否则按顺序注册各前置。
      *
-     * @return 重复启动、配置无效或创建失败时返回错误。
+     * @return 配置无效、重复启动或创建失败时返回错误，成功仅表示已发起连接。
      */
-    AsterError start(const AsterCtpAddress& address, const std::string& flowPath, bool multicast = false);
+    AsterError init(const AsterMdConfig& config);
 
     /**
      * @brief 在主线程注销回调并释放行情会话，可重复调用。
      */
-    void stop();
+    void release();
 
     /**
-     * @brief 检查行情接口是否已启动。
+     * @brief 检查行情接口是否已初始化。
      *
      * @return 等待连接、登录及重连期间均为真。
      */
-    bool isRunning() const;
-
-    /**
-     * @brief 启动前配置名字服务器。
-     *
-     * @param address 有效的名字服务器地址，空地址取消配置。
-     *
-     * @return 已启动或地址无效时返回错误。
-     */
-    AsterError setNameServer(const AsterCtpAddress& address);
-
-    /**
-     * @brief 启动前配置名字服务器的 FENS 用户信息。
-     *
-     * @param brokerId 经纪公司编码。
-     * @param userId 用户编码。
-     * @param loginMode 交易或转账登录模式。
-     *
-     * @return 已启动、编码无效或登录模式未知时返回错误。
-     */
-    AsterError setFensUserInfo(const std::string& brokerId, const std::string& userId, Aster::LoginMode loginMode);
+    bool isInitialized() const noexcept;
 
     /**
      * @brief 使用空凭据提交行情登录请求，是否允许由前置决定。
      *
-     * @return 提交失败时直接返回错误，成功提交后由 AsterEvent::MdLoginFinished 通知结果。
+     * @return 提交失败时直接返回错误，成功提交后由 AsterMdSpi::onLogin 通知结果。
      */
     AsterError login();
 
     /**
-     * @brief 在已连接且未登录时提交异步行情登录请求。
+     * @brief 提交异步行情登录请求。
      *
      * @param brokerId 经纪公司编码，最多 10 字节。
      * @param userId 用户编码，最多 15 字节。
      * @param password 密码，最多 40 字节。凭据仅用于本次请求。
      *
-     * @return 参数含空字符、超长、状态不符或提交失败时直接返回错误，不触发 AsterEvent::MdLoginFinished。
-     *         提交成功后由 AsterEvent::MdLoginFinished 通知登录结果，断线重连后须重新提交。
+     * @return CTP 同步提交结果。提交成功后由 AsterMdSpi::onLogin 通知登录结果，断线重连后须重新提交。
      */
     AsterError login(const std::string& brokerId, const std::string& userId, const std::string& password);
 
     /**
-     * @brief 提交登出请求，成功后保留网络连接。
-     *
-     * @return 同步提交结果，柜台结果通过 AsterEvent::MdLogoutFinished 通知。
+     * @brief 提交登出请求，匿名登录时两个参数均留空。
+     * @param brokerId 登录使用的经纪公司代码。
+     * @param userId 登录使用的用户代码。
+     * @return CTP 同步提交结果。
      */
-    AsterError logout();
-
-    /**
-     * @brief 读取会话状态快照。
-     *
-     * @return 当前会话状态。
-     */
-    Aster::CtpState state() const;
-
-    /**
-     * @brief 查询前置连接状态。
-     *
-     * @return 网络已连接时为 true，包括等待登录期间。
-     */
-    bool isConnected() const;
-
-    /**
-     * @brief 查询行情登录状态。
-     *
-     * @return 登录成功且连接有效时为 true。
-     */
-    bool isLoggedIn() const;
+    AsterError logout(const std::string& brokerId = std::string(), const std::string& userId = std::string());
 
     /**
      * @brief 读取当前会话的交易日。
      *
-     * @return 登录回报的交易日，未登录时为无效日期。
+     * @return SDK 当前交易日，登录成功后有效。
      */
     AsterDate tradingDate() const;
 
@@ -145,7 +104,7 @@ public:
      *
      * @param code 原生合约编码。
      *
-     * @return 提交结果，实际处理结果由 AsterEvent::MdSubscribed 通知。
+     * @return 提交结果，实际处理结果由 AsterMdSpi::onSubscribed 通知。
      */
     AsterError subscribe(const std::string& code);
 
@@ -154,7 +113,7 @@ public:
      *
      * @param codes 非空原生合约编码列表。
      *
-     * @return 提交结果，实际处理结果由 AsterEvent::MdSubscribed 通知。
+     * @return 提交结果，实际处理结果由 AsterMdSpi::onSubscribed 通知。
      */
     AsterError subscribe(const std::vector<std::string>& codes);
 
@@ -163,7 +122,7 @@ public:
      *
      * @param code 原生合约编码。
      *
-     * @return 提交结果，实际处理结果由 AsterEvent::MdUnsubscribed 通知。
+     * @return 提交结果，实际处理结果由 AsterMdSpi::onUnsubscribed 通知。
      */
     AsterError unsubscribe(const std::string& code);
 
@@ -172,7 +131,7 @@ public:
      *
      * @param codes 非空原生合约编码列表。
      *
-     * @return 提交结果，实际处理结果由 AsterEvent::MdUnsubscribed 通知。
+     * @return 提交结果，实际处理结果由 AsterMdSpi::onUnsubscribed 通知。
      */
     AsterError unsubscribe(const std::vector<std::string>& codes);
 
@@ -181,7 +140,7 @@ public:
      *
      * @param code 原生合约编码。
      *
-     * @return 提交结果，实际处理结果由 AsterEvent::MdForQuoteSubscribed 通知。
+     * @return 提交结果，实际处理结果由 AsterMdSpi::onForQuoteSubscribed 通知。
      */
     AsterError subscribeForQuote(const std::string& code);
 
@@ -190,7 +149,7 @@ public:
      *
      * @param codes 非空原生合约编码列表。
      *
-     * @return 提交结果，实际处理结果由 AsterEvent::MdForQuoteSubscribed 通知。
+     * @return 提交结果，实际处理结果由 AsterMdSpi::onForQuoteSubscribed 通知。
      */
     AsterError subscribeForQuote(const std::vector<std::string>& codes);
 
@@ -199,7 +158,7 @@ public:
      *
      * @param code 原生合约编码。
      *
-     * @return 提交结果，实际处理结果由 AsterEvent::MdForQuoteUnsubscribed 通知。
+     * @return 提交结果，实际处理结果由 AsterMdSpi::onForQuoteUnsubscribed 通知。
      */
     AsterError unsubscribeForQuote(const std::string& code);
 
@@ -208,7 +167,7 @@ public:
      *
      * @param codes 非空原生合约编码列表。
      *
-     * @return 提交结果，实际处理结果由 AsterEvent::MdForQuoteUnsubscribed 通知。
+     * @return 提交结果，实际处理结果由 AsterMdSpi::onForQuoteUnsubscribed 通知。
      */
     AsterError unsubscribeForQuote(const std::vector<std::string>& codes);
 
@@ -217,12 +176,12 @@ public:
      *
      * @param topicId 组播主题编号。
      *
-     * @return 提交结果，逐条回报由 MdMulticastInstrumentQueried 通知。
+     * @return 提交结果，逐条回报由 AsterMdSpi::onMulticastInstrumentQueried 通知。
      */
     AsterError queryMulticastInstruments(int topicId);
 
     /**
-     * @brief 查询指定主题中的原生合约，同一时间允许一个查询。
+     * @brief 查询指定主题中的原生合约。
      *
      * @param topicId 组播主题编号。
      * @param code 原生合约编码，空字符串表示全部。
@@ -241,100 +200,12 @@ public:
 
 private:
     /**
-     * @brief 拒绝从构造线程外访问会话，误用时抛出逻辑错误。
-     */
-    void checkThread() const;
-
-private:
-    /**
-     * @brief 确认连接后再通知服务，由服务决定登录时机。
-     */
-    void onConnected();
-
-    /**
-     * @brief 清除会话状态并结束在途请求。
-     *
-     * @param reason 断线原因码。
-     */
-    void onDisconnected(int reason);
-
-    /**
-     * @brief 忽略断线后到达的心跳警告。
-     *
-     * @param seconds 距上次接收数据的秒数。
-     */
-    void onHeartbeatWarning(int seconds);
-
-    /**
-     * @brief 核对在途登录请求，成功后保存登出所需信息。
-     *
-     * @param requestId 登录请求编号。
-     * @param date 柜台交易日。
-     * @param brokerId 回报的经纪公司编码。
-     * @param userId 回报的用户编码。
-     * @param error 登录结果。
-     */
-    void onLoginFinished(int requestId, AsterDate date, std::string brokerId, std::string userId, AsterError error);
-
-    /**
-     * @brief 登出成功后保留前置连接。
-     *
-     * @param requestId 登出请求编号。
-     * @param error 登出结果。
-     */
-    void onLogoutFinished(int requestId, AsterError error);
-
-    /**
-     * @brief 仅转发当前组播查询的结果。
-     *
-     * @param snapshot 合约快照，结束时可为空。
-     * @param error 查询错误。
-     * @param requestId 查询请求编号。
-     * @param isLast 是否结束。
-     */
-    void onMulticastInstrumentQueried(AsterMulticastInstrument snapshot, AsterError error, int requestId, bool isLast);
-
-    /**
-     * @brief 将通用错误交给对应的请求处理流程。
-     *
-     * @param error 柜台错误。
-     * @param requestId 请求编号。
-     * @param isLast 是否最后一条。
-     */
-    void onError(AsterError error, int requestId, bool isLast);
-
-    /**
-     * @brief 仅向已登录会话转发订退响应。
-     *
-     * @param event 订退事件标识。
-     * @param code 原生合约编码。
-     * @param error 响应结果。
-     * @param isLast 是否最后一条。
-     */
-    void onSubscription(const AsterEventKey<std::string, AsterError, bool>& event, std::string code, AsterError error, bool isLast);
-
-    /**
-     * @brief 仅在已登录时发布五档行情。
-     *
-     * @param tick 队列任务持有的快照，发布时移交所有权。
-     */
-    void onTickReceived(AsterTick& tick);
-
-    /**
-     * @brief 仅在已登录时发布询价。
-     *
-     * @param code 原生合约编码。
-     */
-    void onForQuoteReceived(std::string code);
-
-private:
-    /**
-     * @brief 更新连接状态并通知调用方。
+     * @brief 投递连接通知。
      */
     void OnFrontConnected() override;
 
     /**
-     * @brief 清空当前登录状态。
+     * @brief 投递断线通知。
      *
      * @param reason 断线原因。
      */
@@ -472,19 +343,12 @@ private:
     AsterMdApi& operator=(AsterMdApi&&) = delete;
 
 private:
-    const std::thread::id m_ownerThread; ///< 构造和操作接口实例的主线程。
+    AsterEventEngine* m_eventEngine; ///< 借用的事件引擎。
+    AsterMdSpi* m_spi; ///< 借用的行情回调接收方。
     CThostFtdcMdApi* m_api; ///< 由 Release 释放的 SDK 实例。
-    std::shared_ptr<const AsterCtpAddress> m_session; ///< 每次启动独立持有前置地址，排队任务只保留弱引用。
-    AsterCtpAddress m_nameServer; ///< 优先使用的名字服务器地址。
-    std::string m_registeredAddress; ///< SDK 注册期间保持有效的可写地址缓冲区。
+    std::string m_flowPath; ///< 保持流目录字符串有效至 SDK 释放。
+    std::vector<std::string> m_registeredAddresses; ///< 预先构造的可写注册地址，保持至 SDK 释放。
     CThostFtdcFensUserInfoField m_fensUserInfo; ///< FENS 用户信息，未配置时为空。
 
-    std::string m_brokerId; ///< 当前登录的经纪公司编码。
-    std::string m_userId; ///< 当前登录用户编码。
-
-    Aster::CtpState m_state; ///< 网络及登录状态。
-    AsterDate m_tradingDate; ///< 登录成功后有效的交易日。
     int m_requestId; ///< 柜台请求序号。
-    int m_logoutRequestId; ///< 在途登出请求编号，零表示空闲。
-    int m_multicastRequestId; ///< 在途组播查询编号，零表示空闲。
 };

@@ -1,159 +1,123 @@
 #include <cmath>
 #include <cstring>
-#include <functional>
 #include <limits>
-#include <stdexcept>
 #include <utility>
 
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
-#include <trantor/utils/Logger.h>
 
-#include "asterapplication.h"
-#include "asterevent.h"
+#include "astereventengine.h"
+#include "astermdspi.h"
 #include "astermulticastinstrument.h"
 #include "astertick.h"
 #include "astertimezone.h"
 
 #include "astermdapi.h"
 
-AsterMdApi::AsterMdApi()
-    : m_ownerThread(std::this_thread::get_id())
+AsterMdApi::AsterMdApi(AsterEventEngine* eventEngine, AsterMdSpi* spi)
+    : m_eventEngine(eventEngine)
+    , m_spi(spi)
     , m_api(nullptr)
-    , m_session()
-    , m_nameServer()
-    , m_registeredAddress()
+    , m_flowPath()
+    , m_registeredAddresses()
     , m_fensUserInfo()
-    , m_brokerId()
-    , m_userId()
-    , m_state(Aster::CtpState::Disconnected)
-    , m_tradingDate()
     , m_requestId(0)
-    , m_logoutRequestId(0)
-    , m_multicastRequestId(0)
 {
 }
+
 
 AsterMdApi::~AsterMdApi()
 {
-    stop();
+    release();
 }
 
-AsterError AsterMdApi::start(const AsterCtpAddress& address)
+AsterError AsterMdApi::init(const AsterCtpAddress& address)
 {
-    return start(address, std::string(), false);
+    return init(AsterMdConfig(address));
 }
 
-AsterError AsterMdApi::start(const AsterCtpAddress& address, const std::string& flowPath, bool multicast)
+AsterError AsterMdApi::init(const AsterMdConfig& config)
 {
-    if (!address.isValid() || flowPath.find('\0') != std::string::npos)
-    {
-        return AsterError(-1, "行情前置地址或流文件目录无效");
-    }
-    if (!asterApp.isCurrentThread())
-    {
-        return AsterError(-1, "行情接口必须在主线程启动");
-    }
-    checkThread();
     if (m_api)
     {
         return AsterError(-1, "行情接口已启动");
     }
-    m_session = std::make_shared<const AsterCtpAddress>(address);
-    m_registeredAddress = m_nameServer.isEmpty() ? m_session->toString() : m_nameServer.toString();
-    m_api = CThostFtdcMdApi::CreateFtdcMdApi(flowPath.c_str(), m_session->protocol() == "udp", multicast);
-    if (!m_api)
+    const AsterError error = config.validate();
+    if (error)
     {
-        m_session.reset();
-        return AsterError(-1, "创建行情接口失败");
+        return error;
     }
-    m_state = Aster::CtpState::Connecting;
-    m_api->RegisterSpi(this);
-    if (m_nameServer.isEmpty())
+
+    // 先完成全部地址转换，再交出可写指针，避免容器扩容使已注册的地址失效。
+    const AsterCtpAddress* nameServer = config.nameServer();
+    std::vector<std::string> addresses;
+    if (nameServer)
     {
-        m_api->RegisterFront(m_registeredAddress.data());
+        addresses.push_back(nameServer->toString());
     }
     else
     {
-        m_api->RegisterNameServer(m_registeredAddress.data());
-        if (m_fensUserInfo.LoginMode != '\0')
+        addresses.reserve(config.addresses().size());
+        for (const AsterCtpAddress& address : config.addresses())
         {
+            addresses.push_back(address.toString());
+        }
+    }
+
+    m_flowPath = config.flowPath();
+    m_api = CThostFtdcMdApi::CreateFtdcMdApi(m_flowPath.c_str(), config.isUdp(), config.isMulticast());
+    if (!m_api)
+    {
+        m_flowPath.clear();
+        return AsterError(-1, "创建行情接口失败");
+    }
+    m_registeredAddresses.swap(addresses);
+    m_api->RegisterSpi(this);
+    if (nameServer)
+    {
+        m_api->RegisterNameServer(m_registeredAddresses.front().data());
+        const AsterFensUserInfo* user = config.fensUserInfo();
+        if (user)
+        {
+            static_assert(sizeof(m_fensUserInfo.BrokerID) == 11 && sizeof(m_fensUserInfo.UserID) == 16,
+                          "请核对 AsterFensUserInfo 的编码长度限制");
+            std::memcpy(m_fensUserInfo.BrokerID, user->brokerId().c_str(), user->brokerId().size() + 1);
+            std::memcpy(m_fensUserInfo.UserID, user->userId().c_str(), user->userId().size() + 1);
+            m_fensUserInfo.LoginMode = user->loginMode() == AsterFensUserInfo::LoginMode::Trade ? THOST_FTDC_LM_Trade : THOST_FTDC_LM_Transfer;
             m_api->RegisterFensUserInfo(&m_fensUserInfo);
+        }
+    }
+    else
+    {
+        for (std::string& address : m_registeredAddresses)
+        {
+            m_api->RegisterFront(address.data());
         }
     }
     m_api->Init();
     return AsterError();
 }
 
-void AsterMdApi::stop()
+void AsterMdApi::release()
 {
-    checkThread();
     if (!m_api)
     {
         return;
     }
 
-    // 回调投递时只读取会话标识，SDK 退出前不能改写它。
     m_api->RegisterSpi(nullptr);
     m_api->Release();
-    m_session.reset();
+    m_flowPath.clear();
     m_api = nullptr;
-    m_registeredAddress.clear();
-    m_state = Aster::CtpState::Disconnected;
-    m_tradingDate = AsterDate();
-    m_logoutRequestId = 0;
-    m_multicastRequestId = 0;
-    m_brokerId.clear();
-    m_userId.clear();
+    m_registeredAddresses.clear();
+    m_fensUserInfo = CThostFtdcFensUserInfoField();
 }
 
-bool AsterMdApi::isRunning() const
+bool AsterMdApi::isInitialized() const noexcept
 {
-    checkThread();
     return m_api != nullptr;
-}
-
-AsterError AsterMdApi::setNameServer(const AsterCtpAddress& address)
-{
-    checkThread();
-    if (m_api || (!address.isEmpty() && !address.isValid()))
-    {
-        return AsterError(-1, "请在启动前配置有效的名字服务器地址");
-    }
-    m_nameServer = address;
-    return AsterError();
-}
-
-AsterError AsterMdApi::setFensUserInfo(const std::string& brokerId, const std::string& userId, Aster::LoginMode loginMode)
-{
-    CThostFtdcFensUserInfoField request{};
-    if (brokerId.size() >= sizeof(request.BrokerID) || brokerId.find('\0') != std::string::npos ||
-        userId.size() >= sizeof(request.UserID) || userId.find('\0') != std::string::npos)
-    {
-        return AsterError(-1, "FENS 经纪公司或用户编码无效");
-    }
-    switch (loginMode)
-    {
-    case Aster::LoginMode::Trade:
-        request.LoginMode = THOST_FTDC_LM_Trade;
-        break;
-    case Aster::LoginMode::Transfer:
-        request.LoginMode = THOST_FTDC_LM_Transfer;
-        break;
-    default:
-        return AsterError(-1, "FENS 登录模式无效");
-    }
-    std::memcpy(request.BrokerID, brokerId.data(), brokerId.size());
-    std::memcpy(request.UserID, userId.data(), userId.size());
-    checkThread();
-    if (m_api)
-    {
-        return AsterError(-1, "请在启动前配置 FENS 用户信息");
-    }
-    m_fensUserInfo = request;
-    return AsterError();
 }
 
 AsterError AsterMdApi::login()
@@ -164,90 +128,25 @@ AsterError AsterMdApi::login()
 AsterError AsterMdApi::login(const std::string& brokerId, const std::string& userId, const std::string& password)
 {
     CThostFtdcReqUserLoginField request{};
-    if (brokerId.size() >= sizeof(request.BrokerID) || brokerId.find('\0') != std::string::npos)
-    {
-        return AsterError(-1, "行情经纪公司编码无效");
-    }
-    if (userId.size() >= sizeof(request.UserID) || userId.find('\0') != std::string::npos)
-    {
-        return AsterError(-1, "行情用户编码无效");
-    }
-    if (password.size() >= sizeof(request.Password) || password.find('\0') != std::string::npos)
-    {
-        return AsterError(-1, "行情密码无效");
-    }
-
-    checkThread();
-    if (m_state == Aster::CtpState::LoggingIn)
-    {
-        return AsterError(-1, "行情正在登录");
-    }
-    if (m_state == Aster::CtpState::LoggedIn)
-    {
-        return AsterError(-1, "行情已登录");
-    }
-    if (m_state != Aster::CtpState::Connected)
-    {
-        return AsterError(-1, "行情前置尚未连接");
-    }
-
-    std::memcpy(request.BrokerID, brokerId.data(), brokerId.size());
-    std::memcpy(request.UserID, userId.data(), userId.size());
-    std::memcpy(request.Password, password.data(), password.size());
-    m_requestId = m_requestId == std::numeric_limits<int>::max() ? 1 : m_requestId + 1;
-    const int status = m_api->ReqUserLogin(&request, m_requestId);
-    if (status != 0)
-    {
-        return AsterError(status, "行情登录请求提交失败");
-    }
-    m_state = Aster::CtpState::LoggingIn;
-    m_brokerId = brokerId;
-    m_userId = userId;
-    return AsterError();
+    strcpy_s(request.BrokerID, brokerId.c_str());
+    strcpy_s(request.UserID, userId.c_str());
+    strcpy_s(request.Password, password.c_str());
+    const int status = m_api->ReqUserLogin(&request, ++m_requestId);
+    return AsterError(status, "行情登录请求提交失败");
 }
 
-AsterError AsterMdApi::logout()
+AsterError AsterMdApi::logout(const std::string& brokerId, const std::string& userId)
 {
-    checkThread();
-    if (m_state != Aster::CtpState::LoggedIn || m_logoutRequestId || m_multicastRequestId)
-    {
-        return AsterError(-1, "行情未登录或已有登出、组播查询请求");
-    }
     CThostFtdcUserLogoutField request{};
-    std::memcpy(request.BrokerID, m_brokerId.data(), m_brokerId.size());
-    std::memcpy(request.UserID, m_userId.data(), m_userId.size());
-    m_requestId = m_requestId == std::numeric_limits<int>::max() ? 1 : m_requestId + 1;
-    const int status = m_api->ReqUserLogout(&request, m_requestId);
-    if (status != 0)
-    {
-        return AsterError(status, "行情登出请求提交失败");
-    }
-    m_logoutRequestId = m_requestId;
-    return AsterError();
-}
-
-Aster::CtpState AsterMdApi::state() const
-{
-    checkThread();
-    return m_state;
-}
-
-bool AsterMdApi::isConnected() const
-{
-    const Aster::CtpState current = state();
-    return current == Aster::CtpState::Connected || current == Aster::CtpState::LoggingIn ||
-           current == Aster::CtpState::LoggedIn;
-}
-
-bool AsterMdApi::isLoggedIn() const
-{
-    return state() == Aster::CtpState::LoggedIn;
+    strcpy_s(request.BrokerID, brokerId.c_str());
+    strcpy_s(request.UserID, userId.c_str());
+    const int status = m_api->ReqUserLogout(&request, ++m_requestId);
+    return AsterError(status, "行情登出请求提交失败");
 }
 
 AsterDate AsterMdApi::tradingDate() const
 {
-    checkThread();
-    return m_tradingDate;
+    return AsterDate::fromString(m_api->GetTradingDay());
 }
 
 AsterError AsterMdApi::subscribe(const std::string& code)
@@ -276,13 +175,8 @@ AsterError AsterMdApi::subscribe(const std::vector<std::string>& codes)
         instruments.push_back(code.data());
     }
 
-    checkThread();
-    if (m_state != Aster::CtpState::LoggedIn || m_logoutRequestId)
-    {
-        return AsterError(-1, "行情尚未登录");
-    }
     const int status = m_api->SubscribeMarketData(instruments.data(), static_cast<int>(instruments.size()));
-    return status == 0 ? AsterError() : AsterError(status, "行情订阅请求提交失败");
+    return AsterError(status, "行情订阅请求提交失败");
 }
 
 AsterError AsterMdApi::unsubscribe(const std::string& code)
@@ -311,13 +205,8 @@ AsterError AsterMdApi::unsubscribe(const std::vector<std::string>& codes)
         instruments.push_back(code.data());
     }
 
-    checkThread();
-    if (m_state != Aster::CtpState::LoggedIn || m_logoutRequestId)
-    {
-        return AsterError(-1, "行情尚未登录");
-    }
     const int status = m_api->UnSubscribeMarketData(instruments.data(), static_cast<int>(instruments.size()));
-    return status == 0 ? AsterError() : AsterError(status, "行情退订请求提交失败");
+    return AsterError(status, "行情退订请求提交失败");
 }
 
 AsterError AsterMdApi::subscribeForQuote(const std::string& code)
@@ -346,13 +235,8 @@ AsterError AsterMdApi::subscribeForQuote(const std::vector<std::string>& codes)
         instruments.push_back(code.data());
     }
 
-    checkThread();
-    if (m_state != Aster::CtpState::LoggedIn || m_logoutRequestId)
-    {
-        return AsterError(-1, "行情尚未登录");
-    }
     const int status = m_api->SubscribeForQuoteRsp(instruments.data(), static_cast<int>(instruments.size()));
-    return status == 0 ? AsterError() : AsterError(status, "询价订阅请求提交失败");
+    return AsterError(status, "询价订阅请求提交失败");
 }
 
 AsterError AsterMdApi::unsubscribeForQuote(const std::string& code)
@@ -381,13 +265,8 @@ AsterError AsterMdApi::unsubscribeForQuote(const std::vector<std::string>& codes
         instruments.push_back(code.data());
     }
 
-    checkThread();
-    if (m_state != Aster::CtpState::LoggedIn || m_logoutRequestId)
-    {
-        return AsterError(-1, "行情尚未登录");
-    }
     const int status = m_api->UnSubscribeForQuoteRsp(instruments.data(), static_cast<int>(instruments.size()));
-    return status == 0 ? AsterError() : AsterError(status, "询价退订请求提交失败");
+    return AsterError(status, "询价退订请求提交失败");
 }
 
 AsterError AsterMdApi::queryMulticastInstruments(int topicId)
@@ -398,25 +277,10 @@ AsterError AsterMdApi::queryMulticastInstruments(int topicId)
 AsterError AsterMdApi::queryMulticastInstruments(int topicId, const std::string& code)
 {
     CThostFtdcQryMulticastInstrumentField request{};
-    if (code.size() >= sizeof(request.InstrumentID) || code.find_first_of(" \r\n\t\0", 0, 5) != std::string::npos)
-    {
-        return AsterError(-1, "原生合约编码无效");
-    }
     request.TopicID = topicId;
-    std::memcpy(request.InstrumentID, code.data(), code.size());
-    checkThread();
-    if (m_state != Aster::CtpState::LoggedIn || m_logoutRequestId || m_multicastRequestId)
-    {
-        return AsterError(-1, "行情未登录或已有登出、组播查询请求");
-    }
-    m_requestId = m_requestId == std::numeric_limits<int>::max() ? 1 : m_requestId + 1;
-    const int status = m_api->ReqQryMulticastInstrument(&request, m_requestId);
-    if (status != 0)
-    {
-        return AsterError(status, "行情组播合约查询提交失败");
-    }
-    m_multicastRequestId = m_requestId;
-    return AsterError();
+    strcpy_s(request.InstrumentID, code.c_str());
+    const int status = m_api->ReqQryMulticastInstrument(&request, ++m_requestId);
+    return AsterError(status, "行情组播合约查询提交失败");
 }
 
 std::string AsterMdApi::version()
@@ -424,239 +288,37 @@ std::string AsterMdApi::version()
     return std::string(CThostFtdcMdApi::GetApiVersion());
 }
 
-void AsterMdApi::checkThread() const
-{
-    if (std::this_thread::get_id() != m_ownerThread)
-    {
-        throw std::logic_error("请在应用主线程访问行情接口");
-    }
-}
-
-void AsterMdApi::onConnected()
-{
-    if (m_state == Aster::CtpState::Connecting)
-    {
-        m_state = Aster::CtpState::Connected;
-        asterApp.publish(AsterEvent::MdConnected);
-    }
-}
-
-void AsterMdApi::onDisconnected(int reason)
-{
-    const bool loggingIn = m_state == Aster::CtpState::LoggingIn;
-    const int logoutId = std::exchange(m_logoutRequestId, 0);
-    const int queryId = std::exchange(m_multicastRequestId, 0);
-    m_state = Aster::CtpState::Connecting;
-    m_tradingDate = AsterDate();
-    m_brokerId.clear();
-    m_userId.clear();
-    LOG_WARN << "行情前置断开，原因码 " << reason;
-
-    // 结果接收者可能在回调中停止或重启接口实例。
-    const std::weak_ptr<const void> session = m_session;
-    if (loggingIn)
-    {
-        asterApp.publish(AsterEvent::MdLoginFinished, AsterError(-1, "行情登录期间断开连接"));
-    }
-    else if (logoutId)
-    {
-        asterApp.publish(AsterEvent::MdLogoutFinished, AsterError(-1, "行情登出期间断开连接"));
-    }
-    else if (queryId)
-    {
-        asterApp.publish(AsterEvent::MdMulticastInstrumentQueried, AsterMulticastInstrument(),
-                         AsterError(-1, "组播查询期间断开连接"), queryId, true);
-    }
-    if (!session.expired())
-    {
-        asterApp.publish(AsterEvent::MdDisconnected, reason);
-    }
-}
-
-void AsterMdApi::onHeartbeatWarning(int seconds)
-{
-    if (isConnected())
-    {
-        LOG_WARN << "行情心跳超时秒数 " << seconds;
-        asterApp.publish(AsterEvent::MdHeartbeatWarning, seconds);
-    }
-}
-
-void AsterMdApi::onLoginFinished(int requestId, AsterDate date, std::string brokerId, std::string userId, AsterError error)
-{
-    // 登录期间不允许提交其他带编号的请求。
-    if (m_state != Aster::CtpState::LoggingIn || requestId != m_requestId)
-    {
-        return;
-    }
-    m_state = error ? Aster::CtpState::Connected : Aster::CtpState::LoggedIn;
-    m_tradingDate = date;
-    if (error)
-    {
-        m_brokerId.clear();
-        m_userId.clear();
-        LOG_ERROR << "行情登录失败 " << error.toString();
-    }
-    else
-    {
-        if (!brokerId.empty())
-        {
-            m_brokerId = std::move(brokerId);
-        }
-        if (!userId.empty())
-        {
-            m_userId = std::move(userId);
-        }
-    }
-    asterApp.publish(AsterEvent::MdLoginFinished, std::move(error));
-}
-
-void AsterMdApi::onLogoutFinished(int requestId, AsterError error)
-{
-    if (!m_logoutRequestId || requestId != m_logoutRequestId)
-    {
-        return;
-    }
-    m_logoutRequestId = 0;
-    if (!error)
-    {
-        m_state = Aster::CtpState::Connected;
-        m_tradingDate = AsterDate();
-        m_brokerId.clear();
-        m_userId.clear();
-    }
-    else
-    {
-        LOG_ERROR << "行情登出失败 " << error.toString();
-    }
-    asterApp.publish(AsterEvent::MdLogoutFinished, std::move(error));
-}
-
-void AsterMdApi::onMulticastInstrumentQueried(AsterMulticastInstrument snapshot, AsterError error, int requestId, bool isLast)
-{
-    if (!m_multicastRequestId || requestId != m_multicastRequestId)
-    {
-        return;
-    }
-    if (isLast || error)
-    {
-        m_multicastRequestId = 0;
-        isLast = true;
-    }
-    asterApp.publish(AsterEvent::MdMulticastInstrumentQueried, std::move(snapshot), std::move(error), requestId, isLast);
-}
-
-void AsterMdApi::onError(AsterError error, int requestId, bool isLast)
-{
-    if (!isConnected())
-    {
-        return;
-    }
-    if (m_state == Aster::CtpState::LoggingIn && requestId == m_requestId)
-    {
-        onLoginFinished(requestId, AsterDate(), std::string(), std::string(), std::move(error));
-    }
-    else if (requestId && requestId == m_logoutRequestId)
-    {
-        onLogoutFinished(requestId, std::move(error));
-    }
-    else if (requestId && requestId == m_multicastRequestId)
-    {
-        onMulticastInstrumentQueried(AsterMulticastInstrument(), std::move(error), requestId, true);
-    }
-    else
-    {
-        LOG_ERROR << "行情请求 " << requestId << " 失败 " << error.toString();
-        asterApp.publish(AsterEvent::MdError, std::move(error), requestId, isLast);
-    }
-}
-
-void AsterMdApi::onSubscription(const AsterEventKey<std::string, AsterError, bool>& event, std::string code, AsterError error, bool isLast)
-{
-    if (!isLoggedIn())
-    {
-        return;
-    }
-    if (error)
-    {
-        LOG_ERROR << "行情订退失败，合约 " << code << " " << error.toString();
-    }
-    asterApp.publish(event, std::move(code), std::move(error), isLast);
-}
-
-void AsterMdApi::onTickReceived(AsterTick& tick)
-{
-    if (m_state == Aster::CtpState::LoggedIn)
-    {
-        asterApp.publish(AsterEvent::MdTickReceived, std::move(tick));
-    }
-}
-
-void AsterMdApi::onForQuoteReceived(std::string code)
-{
-    if (!isLoggedIn())
-    {
-        return;
-    }
-    if (code.empty())
-    {
-        asterApp.publish(AsterEvent::MdError, AsterError(-1, "询价通知缺少合约编码"), 0, true);
-        return;
-    }
-    asterApp.publish(AsterEvent::MdForQuoteReceived, std::move(code));
-}
-
 void AsterMdApi::OnFrontConnected()
 {
-    asterApp.post(m_session, std::bind_front(&AsterMdApi::onConnected, this));
+    m_eventEngine->post(m_spi, &AsterMdSpi::onConnected);
 }
 
 void AsterMdApi::OnFrontDisconnected(int reason)
 {
-    asterApp.post(m_session, std::bind_front(&AsterMdApi::onDisconnected, this, reason));
+    m_eventEngine->post(m_spi, &AsterMdSpi::onDisconnected, reason);
 }
 
 void AsterMdApi::OnHeartBeatWarning(int seconds)
 {
-    asterApp.post(m_session, std::bind_front(&AsterMdApi::onHeartbeatWarning, this, seconds));
+    m_eventEngine->post(m_spi, &AsterMdSpi::onHeartbeat, seconds);
 }
 
-void AsterMdApi::OnRspUserLogin(CThostFtdcRspUserLoginField* login,
-                               CThostFtdcRspInfoField* info, int requestId, bool isLast)
+void AsterMdApi::OnRspUserLogin(CThostFtdcRspUserLoginField*, CThostFtdcRspInfoField* info, int, bool isLast)
 {
     AsterError error = responseError(info);
-    if (!isLast && !error)
+    if (isLast || error)
     {
-        return;
+        m_eventEngine->post(m_spi, &AsterMdSpi::onLogin, std::move(error));
     }
-    AsterDate date;
-    std::string brokerId;
-    std::string userId;
-    if (!error)
-    {
-        if (login)
-        {
-            date = AsterDate::fromString(std::string(login->TradingDay, strnlen_s(login->TradingDay, sizeof(login->TradingDay))));
-            brokerId.assign(login->BrokerID, strnlen_s(login->BrokerID, sizeof(login->BrokerID)));
-            userId.assign(login->UserID, strnlen_s(login->UserID, sizeof(login->UserID)));
-        }
-        if (!date.isValid())
-        {
-            error = AsterError(-1, "行情登录响应缺少有效交易日");
-        }
-    }
-    asterApp.post(m_session, std::bind_front(&AsterMdApi::onLoginFinished, this, requestId, date,
-                                            std::move(brokerId), std::move(userId), std::move(error)));
 }
 
-void AsterMdApi::OnRspUserLogout(CThostFtdcUserLogoutField*, CThostFtdcRspInfoField* info, int requestId, bool isLast)
+void AsterMdApi::OnRspUserLogout(CThostFtdcUserLogoutField*, CThostFtdcRspInfoField* info, int, bool isLast)
 {
     AsterError error = responseError(info);
-    if (!isLast && !error)
+    if (isLast || error)
     {
-        return;
+        m_eventEngine->post(m_spi, &AsterMdSpi::onLogout, std::move(error));
     }
-    asterApp.post(m_session, std::bind_front(&AsterMdApi::onLogoutFinished, this, requestId, std::move(error)));
 }
 
 void AsterMdApi::OnRspQryMulticastInstrument(CThostFtdcMulticastInstrumentField* instrument,
@@ -673,8 +335,7 @@ void AsterMdApi::OnRspQryMulticastInstrument(CThostFtdcMulticastInstrumentField*
         snapshot.setVolumeMultiple(instrument->VolumeMultiple);
         snapshot.setPriceTick(instrument->PriceTick);
     }
-    asterApp.post(m_session, std::bind_front(&AsterMdApi::onMulticastInstrumentQueried, this,
-                                            std::move(snapshot), responseError(info), requestId, isLast));
+    m_eventEngine->post(m_spi, &AsterMdSpi::onMulticastInstrumentQueried, std::move(snapshot), responseError(info), requestId, isLast);
 }
 
 void AsterMdApi::OnRspError(CThostFtdcRspInfoField* info, int requestId, bool isLast)
@@ -684,7 +345,7 @@ void AsterMdApi::OnRspError(CThostFtdcRspInfoField* info, int requestId, bool is
     {
         error = AsterError(-1, "行情错误响应缺少错误信息");
     }
-    asterApp.post(m_session, std::bind_front(&AsterMdApi::onError, this, std::move(error), requestId, isLast));
+    m_eventEngine->post(m_spi, &AsterMdSpi::onError, std::move(error), requestId, isLast);
 }
 
 void AsterMdApi::OnRspSubMarketData(CThostFtdcSpecificInstrumentField* instrument,
@@ -700,8 +361,7 @@ void AsterMdApi::OnRspSubMarketData(CThostFtdcSpecificInstrumentField* instrumen
     {
         error = AsterError(-1, "行情订退响应缺少合约编码");
     }
-    asterApp.post(m_session, std::bind_front(&AsterMdApi::onSubscription, this, std::cref(AsterEvent::MdSubscribed),
-                                            std::move(code), std::move(error), isLast));
+    m_eventEngine->post(m_spi, &AsterMdSpi::onSubscribed, std::move(code), std::move(error), isLast);
 }
 
 void AsterMdApi::OnRspUnSubMarketData(CThostFtdcSpecificInstrumentField* instrument,
@@ -717,8 +377,7 @@ void AsterMdApi::OnRspUnSubMarketData(CThostFtdcSpecificInstrumentField* instrum
     {
         error = AsterError(-1, "行情订退响应缺少合约编码");
     }
-    asterApp.post(m_session, std::bind_front(&AsterMdApi::onSubscription, this, std::cref(AsterEvent::MdUnsubscribed),
-                                            std::move(code), std::move(error), isLast));
+    m_eventEngine->post(m_spi, &AsterMdSpi::onUnsubscribed, std::move(code), std::move(error), isLast);
 }
 
 void AsterMdApi::OnRspSubForQuoteRsp(CThostFtdcSpecificInstrumentField* instrument,
@@ -734,8 +393,7 @@ void AsterMdApi::OnRspSubForQuoteRsp(CThostFtdcSpecificInstrumentField* instrume
     {
         error = AsterError(-1, "行情订退响应缺少合约编码");
     }
-    asterApp.post(m_session, std::bind_front(&AsterMdApi::onSubscription, this, std::cref(AsterEvent::MdForQuoteSubscribed),
-                                            std::move(code), std::move(error), isLast));
+    m_eventEngine->post(m_spi, &AsterMdSpi::onForQuoteSubscribed, std::move(code), std::move(error), isLast);
 }
 
 void AsterMdApi::OnRspUnSubForQuoteRsp(CThostFtdcSpecificInstrumentField* instrument,
@@ -751,15 +409,14 @@ void AsterMdApi::OnRspUnSubForQuoteRsp(CThostFtdcSpecificInstrumentField* instru
     {
         error = AsterError(-1, "行情订退响应缺少合约编码");
     }
-    asterApp.post(m_session, std::bind_front(&AsterMdApi::onSubscription, this, std::cref(AsterEvent::MdForQuoteUnsubscribed),
-                                            std::move(code), std::move(error), isLast));
+    m_eventEngine->post(m_spi, &AsterMdSpi::onForQuoteUnsubscribed, std::move(code), std::move(error), isLast);
 }
 
 void AsterMdApi::OnRtnDepthMarketData(CThostFtdcDepthMarketDataField* marketData)
 {
     if (!marketData)
     {
-        asterApp.post(m_session, std::bind_front(&AsterMdApi::onError, this, AsterError(-1, "缺少行情数据"), 0, true));
+        m_eventEngine->post(m_spi, &AsterMdSpi::onError, AsterError(-1, "缺少行情数据"), 0, true);
         return;
     }
     const CThostFtdcDepthMarketDataField& md = *marketData;
@@ -798,7 +455,7 @@ void AsterMdApi::OnRtnDepthMarketData(CThostFtdcDepthMarketDataField* marketData
     tick.setAsk3(AsterPriceLevel(number(md.AskPrice3), md.AskVolume3));
     tick.setAsk4(AsterPriceLevel(number(md.AskPrice4), md.AskVolume4));
     tick.setAsk5(AsterPriceLevel(number(md.AskPrice5), md.AskVolume5));
-    asterApp.post(m_session, std::bind_front(&AsterMdApi::onTickReceived, this, std::move(tick)));
+    m_eventEngine->post(m_spi, &AsterMdSpi::onTick, std::move(tick));
 }
 
 void AsterMdApi::OnRtnForQuoteRsp(CThostFtdcForQuoteRspField* quote)
@@ -808,7 +465,12 @@ void AsterMdApi::OnRtnForQuoteRsp(CThostFtdcForQuoteRspField* quote)
     {
         code.assign(quote->InstrumentID, strnlen_s(quote->InstrumentID, sizeof(quote->InstrumentID)));
     }
-    asterApp.post(m_session, std::bind_front(&AsterMdApi::onForQuoteReceived, this, std::move(code)));
+    if (code.empty())
+    {
+        m_eventEngine->post(m_spi, &AsterMdSpi::onError, AsterError(-1, "询价通知缺少合约编码"), 0, true);
+        return;
+    }
+    m_eventEngine->post(m_spi, &AsterMdSpi::onQuote, std::move(code));
 }
 
 AsterError AsterMdApi::responseError(const CThostFtdcRspInfoField* info)

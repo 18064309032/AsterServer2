@@ -11,6 +11,14 @@
 class AsterPositionDetail
 {
 public:
+    enum class SpecialType
+    {
+        Unknown, ///< 未知。
+        Common,  ///< 普通持仓明细。
+        TAS      ///< TAS 合约成交产生的标的合约持仓明细。
+    };
+
+public:
     /**
      * @brief 创建标识为空、数量为零、枚举未知的空明细。
      */
@@ -162,14 +170,14 @@ public:
      *
      * @return 特殊持仓类型。
      */
-    Aster::SpecialPositionType specialPositionType() const noexcept;
+    SpecialType specialPositionType() const noexcept;
 
     /**
      * @brief 设置特殊持仓类型。
      *
      * @param specialPositionType 特殊持仓类型。
      */
-    void setSpecialPositionType(Aster::SpecialPositionType specialPositionType) noexcept;
+    void setSpecialPositionType(SpecialType specialPositionType) noexcept;
 
     /**
      * @brief 获取开仓日期。
@@ -568,7 +576,7 @@ private:
     Aster::Direction m_direction;                       ///< 开仓买卖方向
     Aster::HedgeFlag m_hedgeFlag;                       ///< 投机套保标志
     Aster::TradeType m_tradeType;                       ///< 成交类型
-    Aster::SpecialPositionType m_specialPositionType;   ///< 特殊持仓类型
+    SpecialType m_specialPositionType;   ///< 特殊持仓类型
 
     AsterDate m_openDate;                               ///< 开仓日期
     double m_openPrice;                                 ///< 开仓价

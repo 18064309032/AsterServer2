@@ -1,21 +1,25 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <functional>
 #include <ranges>
 #include <stdexcept>
 #include <utility>
 
 #include <trantor/utils/Logger.h>
 
-#include "asterapplication.h"
-#include "asterevent.h"
+#include "astereventengine.h"
+#include "events/market/asterbarevent.h"
+#include "events/market/astermarketstateevent.h"
+#include "events/market/astertickevent.h"
+#include "events/market/astermarketerrorevent.h"
 #include "astermdapi.h"
+#include "astermdconfig.h"
 
 #include "astermarketengine.h"
 
-AsterMarketEngine::AsterMarketEngine()
-    : m_api(std::make_unique<AsterMdApi>())
+AsterMarketEngine::AsterMarketEngine(AsterEventEngine* eventEngine)
+    : m_eventEngine(eventEngine)
+    , m_api(std::make_unique<AsterMdApi>(eventEngine, this))
     , m_market()
     , m_intervals()
     , m_barBuilders()
@@ -24,80 +28,48 @@ AsterMarketEngine::AsterMarketEngine()
     , m_unsubscribing(false)
     , m_marketChanged(false)
     , m_timerId(0)
-    , m_running(false)
+    , m_loggedIn(false)
 {
+    if (!m_eventEngine->registerObject(this))
+    {
+        throw std::logic_error("行情引擎已注册");
+    }
+    m_eventEngine->subscribe(this, &AsterMarketEngine::onStart);
+    m_eventEngine->subscribe(this, &AsterMarketEngine::onStop);
+    m_eventEngine->subscribe(this, &AsterMarketEngine::onMarketState);
 }
 
 AsterMarketEngine::~AsterMarketEngine()
 {
-    stop();
+    if (m_timerId != 0)
+    {
+        m_eventEngine->cancelTimer(m_timerId);
+    }
+    m_eventEngine->unsubscribe(this);
+    m_eventEngine->unregisterObject(this);
 }
 
-AsterError AsterMarketEngine::start(const AsterCtpAddress& address)
+void AsterMarketEngine::onStart(const AsterStartEvent&)
 {
-    if (!asterApp.isCurrentThread())
-    {
-        return AsterError(-1, "请在应用主线程启动行情引擎");
-    }
-    if (m_running)
-    {
-        return AsterError(-1, "行情引擎已启动");
-    }
-
-    asterApp.subscribe(AsterEvent::MarketLoaded, this, &AsterMarketEngine::onMarketLoaded);
-    asterApp.subscribe(AsterEvent::MdConnected, this, &AsterMarketEngine::onMarketConnected);
-    asterApp.subscribe(AsterEvent::MdDisconnected, this, &AsterMarketEngine::onMarketDisconnected);
-    asterApp.subscribe(AsterEvent::MdLoginFinished, this, &AsterMarketEngine::onMarketSessionChanged);
-    asterApp.subscribe(AsterEvent::MdLogoutFinished, this, &AsterMarketEngine::onMarketSessionChanged);
-    asterApp.subscribe(AsterEvent::MdSubscribed, this, &AsterMarketEngine::onSubscribed);
-    asterApp.subscribe(AsterEvent::MdUnsubscribed, this, &AsterMarketEngine::onUnsubscribed);
-    asterApp.subscribe(AsterEvent::MdTickReceived, this, &AsterMarketEngine::onTickReceived);
-
-    m_timerId = asterApp.runEvery(std::chrono::seconds(1), this, &AsterMarketEngine::onTimer);
-    if (m_timerId == 0)
-    {
-        asterApp.unsubscribe(this);
-        return AsterError(-1, "行情定时器启动失败");
-    }
-    const AsterError error = m_api->start(address);
+    const AsterMdConfig config(m_eventEngine->config()["market"]);
+    const AsterError error = m_api->init(config);
     if (error)
     {
-        asterApp.cancelTimer(m_timerId);
-        m_timerId = 0;
-        asterApp.unsubscribe(this);
-        return error;
-    }
-    m_running = true;
-    return AsterError();
-}
-
-void AsterMarketEngine::stop()
-{
-    if (!m_running)
-    {
+        m_eventEngine->post(AsterMarketErrorEvent(error));
         return;
     }
-    if (!asterApp.isCurrentThread())
+    initMarketStates(AsterMarket());
+}
+
+void AsterMarketEngine::onStop(const AsterStopEvent&)
+{
+    if (m_timerId != 0)
     {
-        throw std::logic_error("请在应用主线程停止行情引擎");
+        m_eventEngine->cancelTimer(m_timerId);
+        m_timerId = 0;
     }
-
-    m_running = false;
-    asterApp.cancelTimer(m_timerId);
-    m_timerId = 0;
-    asterApp.unsubscribe(this);
-    m_api->stop();
+    m_api->release();
     resetSubscriptions();
-}
-
-bool AsterMarketEngine::isRunning() const noexcept
-{
-    return m_running;
-}
-
-AsterMdApi* AsterMarketEngine::api() noexcept
-{
-    return m_api.get();
 }
 
 const AsterMarket& AsterMarketEngine::market() const noexcept
@@ -179,7 +151,11 @@ void AsterMarketEngine::onMarketLoaded(const AsterMarket& market)
             next.updateBar(bar);
         }
     }
-    m_market = std::move(next);
+    std::swap(m_market, next);
+    if (m_api->isInitialized())
+    {
+        initMarketStates(next);
+    }
     for (const AsterExchange* exchange : m_market.exchanges())
     {
         if (!m_market.tradingCalendar(*exchange))
@@ -190,32 +166,58 @@ void AsterMarketEngine::onMarketLoaded(const AsterMarket& market)
     syncSubscriptions();
 }
 
-void AsterMarketEngine::onMarketConnected()
+void AsterMarketEngine::onConnected()
 {
+    // 停止通知前排队的连接回调可能在 SDK 释放后才执行。
+    if (!m_api->isInitialized())
+    {
+        return;
+    }
     const AsterError error = m_api->login();
     if (error)
     {
         LOG_ERROR << "行情登录提交失败 " << error.toString();
-        asterApp.publish(AsterEvent::MdLoginFinished, error);
+        onLogin(error);
     }
 }
 
-void AsterMarketEngine::onMarketDisconnected(int)
+void AsterMarketEngine::onDisconnected(int)
 {
     resetSubscriptions();
 }
 
-void AsterMarketEngine::onMarketSessionChanged(const AsterError& error)
+void AsterMarketEngine::onLogin(const AsterError& error)
+{
+    if (!m_api->isInitialized())
+    {
+        return;
+    }
+    if (error)
+    {
+        m_eventEngine->post(AsterMarketErrorEvent(error));
+    }
+    else
+    {
+        resetSubscriptions();
+        m_loggedIn = true;
+        syncSubscriptions();
+    }
+}
+
+void AsterMarketEngine::onLogout(const AsterError& error)
 {
     if (!error)
     {
         resetSubscriptions();
-        syncSubscriptions();
     }
 }
 
 void AsterMarketEngine::onSubscribed(const std::string& code, const AsterError& error, bool isLast)
 {
+    if (!m_loggedIn)
+    {
+        return;
+    }
     if (!error)
     {
         m_subscribedCodes.insert(code);
@@ -232,6 +234,10 @@ void AsterMarketEngine::onSubscribed(const std::string& code, const AsterError& 
 
 void AsterMarketEngine::onUnsubscribed(const std::string& code, const AsterError& error, bool isLast)
 {
+    if (!m_loggedIn)
+    {
+        return;
+    }
     if (!error)
     {
         m_subscribedCodes.erase(code);
@@ -246,14 +252,18 @@ void AsterMarketEngine::onUnsubscribed(const std::string& code, const AsterError
     }
 }
 
-void AsterMarketEngine::onTickReceived(const AsterTick& tick)
+void AsterMarketEngine::onTick(const AsterTick& tick)
 {
+    if (!m_loggedIn)
+    {
+        return;
+    }
     AsterTick normalized(tick);
     if (!normalizeTick(normalized) || !m_market.updateTick(normalized))
     {
         return;
     }
-    asterApp.post(AsterEvent::TickReceived, normalized);
+    m_eventEngine->post(AsterTickEvent(normalized));
 
     if (m_intervals.empty() || !std::isfinite(normalized.lastPrice()))
     {
@@ -277,8 +287,8 @@ void AsterMarketEngine::onTickReceived(const AsterTick& tick)
     }
 
     AsterBarBuilderGroup& group = it->second;
-    const Aster::BarStatus status = group.update(normalized);
-    if (status == Aster::BarStatus::Ignored || status == Aster::BarStatus::Rejected)
+    const AsterBarBuilder::Status status = group.update(normalized);
+    if (status == AsterBarBuilder::Status::Ignored || status == AsterBarBuilder::Status::Rejected)
     {
         return;
     }
@@ -290,37 +300,95 @@ void AsterMarketEngine::onTickReceived(const AsterTick& tick)
             const AsterBar completed = builder.completedBar();
             if (m_market.updateBar(completed))
             {
-                asterApp.post(AsterEvent::BarCompleted, completed);
+                m_eventEngine->post(AsterBarEvent(completed));
             }
         }
 
-        if (builder.status() == Aster::BarStatus::Ignored || !builder.hasCurrentBar())
+        if (builder.status() == AsterBarBuilder::Status::Ignored || !builder.hasCurrentBar())
         {
             continue;
         }
         const AsterBar current = builder.currentBar();
         if (m_market.updateBar(current))
         {
-            asterApp.post(builder.status() == Aster::BarStatus::Updated ? AsterEvent::BarUpdated : AsterEvent::BarStarted,
-                          current);
+            m_eventEngine->post(AsterBarEvent(current));
         }
     }
 }
 
-void AsterMarketEngine::onTimer()
+void AsterMarketEngine::onError(const AsterError& error, int, bool)
 {
-    const AsterDateTime now = AsterDateTime::currentDateTimeUtc();
-    for (AsterBarBuilderGroup& group : std::views::values(m_barBuilders))
+    m_eventEngine->post(AsterMarketErrorEvent(error));
+}
+
+void AsterMarketEngine::initMarketStates(const AsterMarket& previous)
+{
+    if (m_timerId != 0)
     {
-        if (!group.finish(now))
+        m_eventEngine->cancelTimer(m_timerId);
+        m_timerId = 0;
+    }
+
+    const AsterDateTime now = AsterDateTime::currentDateTimeUtc();
+    for (const AsterProduct* product : m_market.products())
+    {
+        const AsterMarket::State state = m_market.state(*product, now);
+        const AsterProduct* old = previous.product(product->code());
+        if (old && old->exchangeCode() == product->exchangeCode() && previous.state(*old, now) == state)
         {
             continue;
         }
-        for (const AsterBar& bar : group.completedBars())
+        m_eventEngine->post(AsterMarketStateEvent(product->exchangeCode(), product->code(), state, now));
+    }
+    scheduleMarketState(now);
+}
+
+void AsterMarketEngine::scheduleMarketState(const AsterDateTime& dateTime)
+{
+    std::pair<AsterDateTime, std::vector<std::string>> next = m_market.nextStateChange(dateTime);
+    if (!next.first.isValid())
+    {
+        return;
+    }
+
+    // 主循环延迟跨过多个边界时，依次补发每一次变化。
+    const std::int64_t delay = AsterDateTime::currentDateTimeUtc().msecsTo(next.first);
+    m_timerId = m_eventEngine->runAfter(std::chrono::milliseconds(std::max<std::int64_t>(0, delay)),
+        this, &AsterMarketEngine::onMarketStateTimer, next.first, std::move(next.second));
+}
+
+void AsterMarketEngine::onMarketStateTimer(const AsterDateTime& effectiveTime,
+                                           const std::vector<std::string>& productCodes)
+{
+    m_timerId = 0;
+    for (const std::string& code : productCodes)
+    {
+        const AsterProduct* product = m_market.product(code);
+        m_eventEngine->post(AsterMarketStateEvent(product->exchangeCode(), code,
+            m_market.state(*product, effectiveTime), effectiveTime));
+    }
+    scheduleMarketState(effectiveTime);
+}
+
+void AsterMarketEngine::onMarketState(const AsterMarketStateEvent& event)
+{
+    if (event.state() != AsterMarket::State::Break && event.state() != AsterMarket::State::Closed)
+    {
+        return;
+    }
+
+    for (const AsterInstrument* instrument : m_market.instruments(event.productCode()))
+    {
+        const decltype(m_barBuilders)::iterator it = m_barBuilders.find(instrument->code());
+        if (it == m_barBuilders.end() || !it->second.finish(event.effectiveTime()))
+        {
+            continue;
+        }
+        for (const AsterBar& bar : it->second.completedBars())
         {
             if (m_market.updateBar(bar))
             {
-                asterApp.post(AsterEvent::BarCompleted, bar);
+                m_eventEngine->post(AsterBarEvent(bar));
             }
         }
     }
@@ -328,6 +396,7 @@ void AsterMarketEngine::onTimer()
 
 void AsterMarketEngine::resetSubscriptions()
 {
+    m_loggedIn = false;
     m_subscribedCodes.clear();
     m_subscribing = false;
     m_unsubscribing = false;
@@ -336,7 +405,7 @@ void AsterMarketEngine::resetSubscriptions()
 
 void AsterMarketEngine::syncSubscriptions()
 {
-    if (!m_running || !m_api->isLoggedIn())
+    if (!m_loggedIn)
     {
         return;
     }
@@ -351,7 +420,7 @@ void AsterMarketEngine::syncSubscriptions()
     std::vector<std::string> additions;
     for (const AsterInstrument* instrument : m_market.instruments())
     {
-        if (!instrument->isListed(date) || instrument->lifePhase() == Aster::InstrumentLifePhase::Expired)
+        if (!instrument->isListed(date) || instrument->lifePhase() == AsterInstrument::LifePhase::Expired)
         {
             continue;
         }
@@ -435,8 +504,7 @@ bool AsterMarketEngine::normalizeTick(AsterTick& tick) const
         }
 
         // 凌晨时段属于前一自然日开盘的夜盘，周末及节假日由日历映射。
-        const AsterTime firstDay = std::ranges::min_element(hours.day(), std::ranges::less(), &AsterTimeRange::start)->start();
-        const int offset = clock < firstDay ? 1 : 0;
+        const int offset = clock < hours.dayStart() ? 1 : 0;
         const AsterDate night = calendar->nightDate(trading);
         if (night.isValid() && (!actual.isValid() || actual == night.addDays(offset)))
         {

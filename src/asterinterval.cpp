@@ -5,14 +5,14 @@
 
 AsterInterval::AsterInterval() noexcept
     : m_value(0)
-    , m_unit(Aster::IntervalUnit::Unknown)
+    , m_unit(AsterInterval::Unit::Unknown)
 {
 }
 
-AsterInterval::AsterInterval(int value, Aster::IntervalUnit unit) noexcept
+AsterInterval::AsterInterval(int value, AsterInterval::Unit unit) noexcept
     : AsterInterval()
 {
-    if (value > 0 && unit >= Aster::IntervalUnit::Second && unit <= Aster::IntervalUnit::Year)
+    if (value > 0 && unit >= AsterInterval::Unit::Second && unit <= AsterInterval::Unit::Year)
     {
         m_value = value;
         m_unit = unit;
@@ -29,19 +29,19 @@ int AsterInterval::value() const noexcept
     return m_value;
 }
 
-Aster::IntervalUnit AsterInterval::unit() const noexcept
+AsterInterval::Unit AsterInterval::unit() const noexcept
 {
     return m_unit;
 }
 
 bool AsterInterval::isIntraday() const noexcept
 {
-    return isValid() && m_unit <= Aster::IntervalUnit::Hour;
+    return isValid() && m_unit <= AsterInterval::Unit::Hour;
 }
 
 bool AsterInterval::isCalendar() const noexcept
 {
-    return m_unit >= Aster::IntervalUnit::Day;
+    return m_unit >= AsterInterval::Unit::Day;
 }
 
 std::int64_t AsterInterval::toSeconds() const noexcept
@@ -49,11 +49,11 @@ std::int64_t AsterInterval::toSeconds() const noexcept
     const std::int64_t count = m_value;
     switch (m_unit)
     {
-    case Aster::IntervalUnit::Second:
+    case AsterInterval::Unit::Second:
         return count;
-    case Aster::IntervalUnit::Minute:
+    case AsterInterval::Unit::Minute:
         return count * 60;
-    case Aster::IntervalUnit::Hour:
+    case AsterInterval::Unit::Hour:
         return count * 3600;
     default:
         return 0;
@@ -101,21 +101,21 @@ std::string AsterInterval::toString() const
 {
     switch (m_unit)
     {
-    case Aster::IntervalUnit::Second:
+    case AsterInterval::Unit::Second:
         return std::to_string(m_value) + 's';
-    case Aster::IntervalUnit::Minute:
+    case AsterInterval::Unit::Minute:
         return std::to_string(m_value) + 'm';
-    case Aster::IntervalUnit::Hour:
+    case AsterInterval::Unit::Hour:
         return std::to_string(m_value) + 'h';
-    case Aster::IntervalUnit::Day:
+    case AsterInterval::Unit::Day:
         return std::to_string(m_value) + 'd';
-    case Aster::IntervalUnit::Week:
+    case AsterInterval::Unit::Week:
         return std::to_string(m_value) + 'w';
-    case Aster::IntervalUnit::Month:
+    case AsterInterval::Unit::Month:
         return std::to_string(m_value) + 'M';
-    case Aster::IntervalUnit::Quarter:
+    case AsterInterval::Unit::Quarter:
         return std::to_string(m_value) + 'Q';
-    case Aster::IntervalUnit::Year:
+    case AsterInterval::Unit::Year:
         return std::to_string(m_value) + 'Y';
     default:
         return std::string();
@@ -129,42 +129,42 @@ bool AsterInterval::operator==(const AsterInterval& other) const noexcept
 
 AsterInterval AsterInterval::seconds(int value) noexcept
 {
-    return AsterInterval(value, Aster::IntervalUnit::Second);
+    return AsterInterval(value, AsterInterval::Unit::Second);
 }
 
 AsterInterval AsterInterval::minutes(int value) noexcept
 {
-    return AsterInterval(value, Aster::IntervalUnit::Minute);
+    return AsterInterval(value, AsterInterval::Unit::Minute);
 }
 
 AsterInterval AsterInterval::hours(int value) noexcept
 {
-    return AsterInterval(value, Aster::IntervalUnit::Hour);
+    return AsterInterval(value, AsterInterval::Unit::Hour);
 }
 
 AsterInterval AsterInterval::days(int value) noexcept
 {
-    return AsterInterval(value, Aster::IntervalUnit::Day);
+    return AsterInterval(value, AsterInterval::Unit::Day);
 }
 
 AsterInterval AsterInterval::weeks(int value) noexcept
 {
-    return AsterInterval(value, Aster::IntervalUnit::Week);
+    return AsterInterval(value, AsterInterval::Unit::Week);
 }
 
 AsterInterval AsterInterval::months(int value) noexcept
 {
-    return AsterInterval(value, Aster::IntervalUnit::Month);
+    return AsterInterval(value, AsterInterval::Unit::Month);
 }
 
 AsterInterval AsterInterval::quarters(int value) noexcept
 {
-    return AsterInterval(value, Aster::IntervalUnit::Quarter);
+    return AsterInterval(value, AsterInterval::Unit::Quarter);
 }
 
 AsterInterval AsterInterval::years(int value) noexcept
 {
-    return AsterInterval(value, Aster::IntervalUnit::Year);
+    return AsterInterval(value, AsterInterval::Unit::Year);
 }
 
 AsterInterval AsterInterval::fromString(std::string_view text) noexcept
@@ -208,11 +208,11 @@ std::int64_t AsterInterval::monthCount() const noexcept
     const std::int64_t count = m_value;
     switch (m_unit)
     {
-    case Aster::IntervalUnit::Month:
+    case AsterInterval::Unit::Month:
         return count;
-    case Aster::IntervalUnit::Quarter:
+    case AsterInterval::Unit::Quarter:
         return count * 3;
-    case Aster::IntervalUnit::Year:
+    case AsterInterval::Unit::Year:
         return count * 12;
     default:
         return 0;

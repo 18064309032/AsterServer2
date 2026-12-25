@@ -13,17 +13,17 @@
 int main()
 {
     const AsterInterval invalid;
-    if (invalid.isValid() || invalid.value() != 0 || invalid.unit() != Aster::IntervalUnit::Unknown ||
+    if (invalid.isValid() || invalid.value() != 0 || invalid.unit() != AsterInterval::Unit::Unknown ||
         invalid.isIntraday() || invalid.isCalendar() || invalid.toSeconds() || !invalid.toString().empty() ||
         AsterInterval::minutes(0).isValid() || AsterInterval::days(-1).isValid() ||
-        AsterInterval(1, Aster::IntervalUnit::Unknown).isValid() ||
-        AsterInterval(1, static_cast<Aster::IntervalUnit>(255)).isValid())
+        AsterInterval(1, AsterInterval::Unit::Unknown).isValid() ||
+        AsterInterval(1, static_cast<AsterInterval::Unit>(255)).isValid())
     {
         std::cerr << "无效周期判断错误\n";
         return 1;
     }
     const AsterInterval seconds = AsterInterval::seconds(7);
-    if (!seconds.isValid() || seconds.value() != 7 || seconds.unit() != Aster::IntervalUnit::Second ||
+    if (!seconds.isValid() || seconds.value() != 7 || seconds.unit() != AsterInterval::Unit::Second ||
         seconds.toString() != "7s" || AsterInterval::fromString("7s") != seconds ||
         !seconds.isIntraday() || seconds.isCalendar() || seconds.toSeconds() != 7)
     {
@@ -31,7 +31,7 @@ int main()
         return 1;
     }
     const AsterInterval minutes = AsterInterval::minutes(7);
-    if (!minutes.isValid() || minutes.value() != 7 || minutes.unit() != Aster::IntervalUnit::Minute ||
+    if (!minutes.isValid() || minutes.value() != 7 || minutes.unit() != AsterInterval::Unit::Minute ||
         minutes.toString() != "7m" || AsterInterval::fromString("7m") != minutes ||
         !minutes.isIntraday() || minutes.isCalendar() || minutes.toSeconds() != 420)
     {
@@ -39,7 +39,7 @@ int main()
         return 1;
     }
     const AsterInterval hours = AsterInterval::hours(7);
-    if (!hours.isValid() || hours.value() != 7 || hours.unit() != Aster::IntervalUnit::Hour ||
+    if (!hours.isValid() || hours.value() != 7 || hours.unit() != AsterInterval::Unit::Hour ||
         hours.toString() != "7h" || AsterInterval::fromString("7h") != hours ||
         !hours.isIntraday() || hours.isCalendar() || hours.toSeconds() != 25200)
     {
@@ -47,7 +47,7 @@ int main()
         return 1;
     }
     const AsterInterval days = AsterInterval::days(7);
-    if (!days.isValid() || days.value() != 7 || days.unit() != Aster::IntervalUnit::Day ||
+    if (!days.isValid() || days.value() != 7 || days.unit() != AsterInterval::Unit::Day ||
         days.toString() != "7d" || AsterInterval::fromString("7d") != days ||
         days.isIntraday() || !days.isCalendar() || days.toSeconds())
     {
@@ -55,7 +55,7 @@ int main()
         return 1;
     }
     const AsterInterval weeks = AsterInterval::weeks(7);
-    if (!weeks.isValid() || weeks.value() != 7 || weeks.unit() != Aster::IntervalUnit::Week ||
+    if (!weeks.isValid() || weeks.value() != 7 || weeks.unit() != AsterInterval::Unit::Week ||
         weeks.toString() != "7w" || AsterInterval::fromString("7w") != weeks ||
         weeks.isIntraday() || !weeks.isCalendar() || weeks.toSeconds())
     {
@@ -63,7 +63,7 @@ int main()
         return 1;
     }
     const AsterInterval months = AsterInterval::months(7);
-    if (!months.isValid() || months.value() != 7 || months.unit() != Aster::IntervalUnit::Month ||
+    if (!months.isValid() || months.value() != 7 || months.unit() != AsterInterval::Unit::Month ||
         months.toString() != "7M" || AsterInterval::fromString("7M") != months ||
         months.isIntraday() || !months.isCalendar() || months.toSeconds())
     {
@@ -71,7 +71,7 @@ int main()
         return 1;
     }
     const AsterInterval quarters = AsterInterval::quarters(7);
-    if (!quarters.isValid() || quarters.value() != 7 || quarters.unit() != Aster::IntervalUnit::Quarter ||
+    if (!quarters.isValid() || quarters.value() != 7 || quarters.unit() != AsterInterval::Unit::Quarter ||
         quarters.toString() != "7Q" || AsterInterval::fromString("7Q") != quarters ||
         quarters.isIntraday() || !quarters.isCalendar() || quarters.toSeconds())
     {
@@ -79,7 +79,7 @@ int main()
         return 1;
     }
     const AsterInterval years = AsterInterval::years(7);
-    if (!years.isValid() || years.value() != 7 || years.unit() != Aster::IntervalUnit::Year ||
+    if (!years.isValid() || years.value() != 7 || years.unit() != AsterInterval::Unit::Year ||
         years.toString() != "7Y" || AsterInterval::fromString("7Y") != years ||
         years.isIntraday() || !years.isCalendar() || years.toSeconds())
     {

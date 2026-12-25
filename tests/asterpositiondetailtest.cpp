@@ -29,7 +29,7 @@ int main()
     detail.setDirection(Aster::Direction::Buy);
     detail.setHedgeFlag(Aster::HedgeFlag::Speculation);
     detail.setTradeType(Aster::TradeType::CombinationDerived);
-    detail.setSpecialPositionType(Aster::SpecialPositionType::Common);
+    detail.setSpecialPositionType(AsterPositionDetail::SpecialType::Common);
     detail.setOpenDate(AsterDate(2027, 1, 4));
     detail.setOpenPrice(2500.0);
     detail.setVolume(10);
@@ -59,7 +59,7 @@ int main()
         detail.direction() != Aster::Direction::Buy ||
         detail.hedgeFlag() != Aster::HedgeFlag::Speculation ||
         detail.tradeType() != Aster::TradeType::CombinationDerived ||
-        detail.specialPositionType() != Aster::SpecialPositionType::Common ||
+        detail.specialPositionType() != AsterPositionDetail::SpecialType::Common ||
         detail.openDate() != AsterDate(2027, 1, 4) ||
         detail.openPrice() != 2500.0 ||
         detail.volume() != 10 ||
@@ -96,7 +96,7 @@ int main()
     }
     detail.setDirection(Aster::Direction::Sell);
     detail.setHedgeFlag(Aster::HedgeFlag::Hedge);
-    detail.setSpecialPositionType(Aster::SpecialPositionType::TAS);
+    detail.setSpecialPositionType(AsterPositionDetail::SpecialType::TAS);
     if (!detail.isValid() || !detail.isTas() || !detail.isShort() || detail.isLong() || !detail.isHedge() ||
         detail.positionDirection() != Aster::PositionDirection::Short)
     {
@@ -149,10 +149,10 @@ int main()
         return 1;
     }
     detail = original;
-    detail.setSpecialPositionType(static_cast<Aster::SpecialPositionType>(-1));
+    detail.setSpecialPositionType(static_cast<AsterPositionDetail::SpecialType>(-1));
     if (detail.isValid())
     {
-        std::cerr << "异常字段 SpecialPositionType 未识别\n";
+        std::cerr << "异常字段 AsterPositionDetail::SpecialType 未识别\n";
         return 1;
     }
     detail = original;

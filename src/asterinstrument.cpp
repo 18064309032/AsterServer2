@@ -22,10 +22,10 @@ AsterInstrument::AsterInstrument()
     , m_expireDate()
     , m_startDeliveryDate()
     , m_endDeliveryDate()
-    , m_lifePhase(Aster::InstrumentLifePhase::Unknown)
+    , m_lifePhase(AsterInstrument::LifePhase::Unknown)
     , m_trading(false)
-    , m_positionType(Aster::PositionType::Unknown)
-    , m_positionDateType(Aster::PositionDateType::Unknown)
+    , m_positionType(AsterInstrument::PositionType::Unknown)
+    , m_positionDateType(AsterInstrument::PositionDateType::Unknown)
     , m_longMarginRatio(0.0)
     , m_shortMarginRatio(0.0)
     , m_maxMarginSide(false)
@@ -54,9 +54,9 @@ bool AsterInstrument::isValid() const noexcept
     {
         return false;
     }
-    if (m_lifePhase <= Aster::InstrumentLifePhase::Unknown || m_lifePhase > Aster::InstrumentLifePhase::Expired ||
-        m_positionType < Aster::PositionType::Unknown || m_positionType > Aster::PositionType::Gross ||
-        m_positionDateType < Aster::PositionDateType::Unknown || m_positionDateType > Aster::PositionDateType::NoHistory ||
+    if (m_lifePhase <= AsterInstrument::LifePhase::Unknown || m_lifePhase > AsterInstrument::LifePhase::Expired ||
+        m_positionType < AsterInstrument::PositionType::Unknown || m_positionType > AsterInstrument::PositionType::Gross ||
+        m_positionDateType < AsterInstrument::PositionDateType::Unknown || m_positionDateType > AsterInstrument::PositionDateType::NoHistory ||
         !std::isfinite(m_longMarginRatio) || m_longMarginRatio < 0.0 ||
         !std::isfinite(m_shortMarginRatio) || m_shortMarginRatio < 0.0)
     {
@@ -230,12 +230,12 @@ void AsterInstrument::setEndDeliveryDate(const AsterDate& endDeliveryDate) noexc
     m_endDeliveryDate = endDeliveryDate;
 }
 
-Aster::InstrumentLifePhase AsterInstrument::lifePhase() const noexcept
+AsterInstrument::LifePhase AsterInstrument::lifePhase() const noexcept
 {
     return m_lifePhase;
 }
 
-void AsterInstrument::setLifePhase(Aster::InstrumentLifePhase lifePhase) noexcept
+void AsterInstrument::setLifePhase(AsterInstrument::LifePhase lifePhase) noexcept
 {
     m_lifePhase = lifePhase;
 }
@@ -250,22 +250,22 @@ void AsterInstrument::setTrading(bool trading) noexcept
     m_trading = trading;
 }
 
-Aster::PositionType AsterInstrument::positionType() const noexcept
+AsterInstrument::PositionType AsterInstrument::positionType() const noexcept
 {
     return m_positionType;
 }
 
-void AsterInstrument::setPositionType(Aster::PositionType positionType) noexcept
+void AsterInstrument::setPositionType(AsterInstrument::PositionType positionType) noexcept
 {
     m_positionType = positionType;
 }
 
-Aster::PositionDateType AsterInstrument::positionDateType() const noexcept
+AsterInstrument::PositionDateType AsterInstrument::positionDateType() const noexcept
 {
     return m_positionDateType;
 }
 
-void AsterInstrument::setPositionDateType(Aster::PositionDateType positionDateType) noexcept
+void AsterInstrument::setPositionDateType(AsterInstrument::PositionDateType positionDateType) noexcept
 {
     m_positionDateType = positionDateType;
 }

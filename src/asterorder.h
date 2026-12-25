@@ -13,6 +13,52 @@
 class AsterOrder
 {
 public:
+    enum class Status
+    {
+        Unknown,               ///< 未知。
+        AllTraded,             ///< 全部成交。
+        PartTradedQueueing,    ///< 部分成交还在队列中。
+        PartTradedNotQueueing, ///< 部分成交不在队列中。
+        NoTradeQueueing,       ///< 未成交还在队列中。
+        NoTradeNotQueueing,    ///< 未成交不在队列中。
+        Canceled,              ///< 撤单。
+        NotTouched,            ///< 尚未触发。
+        Touched                ///< 已触发。
+    };
+
+    enum class SubmitStatus
+    {
+        Unknown,         ///< 未知。
+        InsertSubmitted, ///< 已经提交。
+        CancelSubmitted, ///< 撤单已经提交。
+        ModifySubmitted, ///< 修改已经提交。
+        Accepted,        ///< 已经接受。
+        InsertRejected,  ///< 报单已经被拒绝。
+        CancelRejected,  ///< 撤单已经被拒绝。
+        ModifyRejected   ///< 改单已经被拒绝。
+    };
+
+    enum class Source
+    {
+        Unknown,       ///< 未知。
+        Participant,   ///< 来自参与者。
+        Administrator  ///< 来自管理员。
+    };
+
+    enum class Type
+    {
+        Unknown,               ///< 未知。
+        Normal,                ///< 正常。
+        DeriveFromQuote,       ///< 报价衍生。
+        DeriveFromCombination, ///< 组合衍生。
+        Combination,           ///< 组合报单。
+        ConditionalOrder,      ///< 条件单。
+        Swap,                  ///< 互换单。
+        DeriveFromBlockTrade,  ///< 大宗交易成交衍生。
+        DeriveFromEfpTrade     ///< 期转现成交衍生。
+    };
+
+public:
     /**
      * @brief 创建枚举未知、价格缺失、编号及时间为空的委托。
      */
@@ -458,56 +504,56 @@ public:
      *
      * @return 报单状态。
      */
-    Aster::OrderStatus status() const noexcept;
+    Status status() const noexcept;
 
     /**
      * @brief 设置报单状态。
      *
      * @param status 报单状态。
      */
-    void setStatus(Aster::OrderStatus status) noexcept;
+    void setStatus(Status status) noexcept;
 
     /**
      * @brief 获取报单提交状态。
      *
      * @return 报单提交状态。
      */
-    Aster::OrderSubmitStatus submitStatus() const noexcept;
+    SubmitStatus submitStatus() const noexcept;
 
     /**
      * @brief 设置报单提交状态。
      *
      * @param submitStatus 报单提交状态。
      */
-    void setSubmitStatus(Aster::OrderSubmitStatus submitStatus) noexcept;
+    void setSubmitStatus(SubmitStatus submitStatus) noexcept;
 
     /**
      * @brief 获取报单来源。
      *
      * @return 报单来源。
      */
-    Aster::OrderSource source() const noexcept;
+    Source source() const noexcept;
 
     /**
      * @brief 设置报单来源。
      *
      * @param source 报单来源。
      */
-    void setSource(Aster::OrderSource source) noexcept;
+    void setSource(Source source) noexcept;
 
     /**
      * @brief 获取报单类型。
      *
      * @return 报单类型。
      */
-    Aster::OrderType type() const noexcept;
+    Type type() const noexcept;
 
     /**
      * @brief 设置报单类型。
      *
      * @param type 报单类型。
      */
-    void setType(Aster::OrderType type) noexcept;
+    void setType(Type type) noexcept;
 
     /**
      * @brief 获取回报序号。
@@ -809,10 +855,10 @@ private:
     int m_tradedVolume;                                    ///< 已成交数量
     int m_remainingVolume;                                 ///< 回报中的剩余数量
 
-    Aster::OrderStatus m_status;                           ///< 报单状态
-    Aster::OrderSubmitStatus m_submitStatus;               ///< 报单提交状态
-    Aster::OrderSource m_source;                           ///< 报单来源
-    Aster::OrderType m_type;                               ///< 报单类型
+    Status m_status;                           ///< 报单状态
+    SubmitStatus m_submitStatus;               ///< 报单提交状态
+    Source m_source;                           ///< 报单来源
+    Type m_type;                               ///< 报单类型
     int m_sequence;                                        ///< 回报序号
     std::string m_statusMessage;                           ///< 状态信息
     std::string m_memo;                                    ///< 报单回显字段

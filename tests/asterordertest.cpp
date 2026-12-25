@@ -51,10 +51,10 @@ int main()
     order.setOriginalVolume(10);
     order.setTradedVolume(3);
     order.setRemainingVolume(7);
-    order.setStatus(Aster::OrderStatus::PartTradedQueueing);
-    order.setSubmitStatus(Aster::OrderSubmitStatus::Accepted);
-    order.setSource(Aster::OrderSource::Participant);
-    order.setType(Aster::OrderType::Normal);
+    order.setStatus(AsterOrder::Status::PartTradedQueueing);
+    order.setSubmitStatus(AsterOrder::SubmitStatus::Accepted);
+    order.setSource(AsterOrder::Source::Participant);
+    order.setType(AsterOrder::Type::Normal);
     order.setSequence(42);
     order.setStatusMessage("部分成交");
     order.setMemo("test");
@@ -96,10 +96,10 @@ int main()
         order.originalVolume() != 10 ||
         order.tradedVolume() != 3 ||
         order.remainingVolume() != 7 ||
-        order.status() != Aster::OrderStatus::PartTradedQueueing ||
-        order.submitStatus() != Aster::OrderSubmitStatus::Accepted ||
-        order.source() != Aster::OrderSource::Participant ||
-        order.type() != Aster::OrderType::Normal ||
+        order.status() != AsterOrder::Status::PartTradedQueueing ||
+        order.submitStatus() != AsterOrder::SubmitStatus::Accepted ||
+        order.source() != AsterOrder::Source::Participant ||
+        order.type() != AsterOrder::Type::Normal ||
         order.sequence() != 42 ||
         order.statusMessage() != "部分成交" ||
         order.memo() != "test" ||
@@ -121,19 +121,19 @@ int main()
         std::cerr << "部分成交排队状态错误\n";
         return 1;
     }
-    order.setSubmitStatus(Aster::OrderSubmitStatus::CancelSubmitted);
+    order.setSubmitStatus(AsterOrder::SubmitStatus::CancelSubmitted);
     if (!order.isActive() || order.isCancelable())
     {
         std::cerr << "撤单处理中不应再次撤单\n";
         return 1;
     }
-    order.setSubmitStatus(Aster::OrderSubmitStatus::CancelRejected);
+    order.setSubmitStatus(AsterOrder::SubmitStatus::CancelRejected);
     if (order.isRejected() || !order.isActive() || !order.isCancelable() || order.isCompleted())
     {
         std::cerr << "撤单拒绝不应视为报单拒绝\n";
         return 1;
     }
-    order.setStatus(Aster::OrderStatus::PartTradedNotQueueing);
+    order.setStatus(AsterOrder::Status::PartTradedNotQueueing);
     order.setRemainingVolume(0);
     if (!order.isCompleted() || order.isActive() || !order.isPartiallyTraded() ||
         order.isCancelable() || order.remainingVolume() != 0 || !order.isValid())
@@ -141,13 +141,13 @@ int main()
         std::cerr << "部分成交不再排队时应保留回报剩余量\n";
         return 1;
     }
-    order.setStatus(Aster::OrderStatus::Canceled);
+    order.setStatus(AsterOrder::Status::Canceled);
     if (!order.isCanceled() || !order.isCompleted() || order.isActive() || order.isCancelable())
     {
         std::cerr << "撤销状态错误\n";
         return 1;
     }
-    order.setStatus(Aster::OrderStatus::AllTraded);
+    order.setStatus(AsterOrder::Status::AllTraded);
     order.setTradedVolume(10);
     if (!order.isValid() || !order.isAllTraded() || !order.isCompleted() || order.isPartiallyTraded())
     {
@@ -157,7 +157,7 @@ int main()
     order = partial;
     order.setTradedVolume(0);
     order.setRemainingVolume(10);
-    order.setStatus(Aster::OrderStatus::NoTradeQueueing);
+    order.setStatus(AsterOrder::Status::NoTradeQueueing);
     order.setOrderSysId("");
     if (!order.isActive() || !order.isCancelable() || !order.isValid())
     {
@@ -171,15 +171,15 @@ int main()
         return 1;
     }
     order.setOrderRef("000002");
-    order.setStatus(Aster::OrderStatus::Unknown);
-    order.setSubmitStatus(Aster::OrderSubmitStatus::InsertSubmitted);
+    order.setStatus(AsterOrder::Status::Unknown);
+    order.setSubmitStatus(AsterOrder::SubmitStatus::InsertSubmitted);
     if (!order.isValid() || order.isCompleted() || order.isCancelable())
     {
         std::cerr << "等待报单回报状态错误\n";
         return 1;
     }
-    order.setStatus(Aster::OrderStatus::Canceled);
-    order.setSubmitStatus(Aster::OrderSubmitStatus::InsertRejected);
+    order.setStatus(AsterOrder::Status::Canceled);
+    order.setSubmitStatus(AsterOrder::SubmitStatus::InsertRejected);
     if (!order.isRejected() || !order.isCompleted() || order.isCanceled() || order.isActive())
     {
         std::cerr << "报单拒绝应优先于撤销状态\n";
@@ -252,7 +252,7 @@ int main()
         return 1;
     }
     order = partial;
-    order.setStatus(Aster::OrderStatus::AllTraded);
+    order.setStatus(AsterOrder::Status::AllTraded);
     if (order.isValid() || order.isCancelable())
     {
         std::cerr << "异常字段 Status 未被识别\n";
@@ -270,13 +270,13 @@ int main()
     order.setFrontId(0);
     order.setSessionId(0);
     order.setOrderRef("");
-    order.setSubmitStatus(Aster::OrderSubmitStatus::ModifySubmitted);
+    order.setSubmitStatus(AsterOrder::SubmitStatus::ModifySubmitted);
     if (order.isCancelable() || !order.isActive())
     {
         std::cerr << "改单处理中不能重复提交撤单\n";
         return 1;
     }
-    order.setSubmitStatus(Aster::OrderSubmitStatus::ModifyRejected);
+    order.setSubmitStatus(AsterOrder::SubmitStatus::ModifyRejected);
     if (!order.isCancelable() || order.isRejected() || order.orderSysId() != " 0123")
     {
         std::cerr << "改单被拒后未能通过交易所编号定位委托\n";
@@ -292,9 +292,9 @@ int main()
     order.setMinVolume(2);
     order.setTradedVolume(0);
     order.setRemainingVolume(10);
-    order.setSubmitStatus(Aster::OrderSubmitStatus::Accepted);
-    order.setStatus(Aster::OrderStatus::NotTouched);
-    order.setType(Aster::OrderType::ConditionalOrder);
+    order.setSubmitStatus(AsterOrder::SubmitStatus::Accepted);
+    order.setStatus(AsterOrder::Status::NotTouched);
+    order.setType(AsterOrder::Type::ConditionalOrder);
     order.setContingentCondition(Aster::ContingentCondition::LastPriceGreaterEqualStopPrice);
     order.setStopPrice(std::numeric_limits<double>::quiet_NaN());
     if (order.isValid())
@@ -308,23 +308,23 @@ int main()
         std::cerr << "未触发条件单状态错误\n";
         return 1;
     }
-    order.setStatus(Aster::OrderStatus::Touched);
+    order.setStatus(AsterOrder::Status::Touched);
     if (!order.isActive() || order.isCompleted())
     {
         std::cerr << "已触发不应直接视为终态\n";
         return 1;
     }
-    order.setStatus(Aster::OrderStatus::NoTradeNotQueueing);
+    order.setStatus(AsterOrder::Status::NoTradeNotQueueing);
     if (!order.isCompleted() || order.isActive() || order.isCancelable())
     {
         std::cerr << "未成交不再排队状态错误\n";
         return 1;
     }
     order = partial;
-    order.setStatus(static_cast<Aster::OrderStatus>(-1));
+    order.setStatus(static_cast<AsterOrder::Status>(-1));
     if (order.isValid())
     {
-        std::cerr << "未拒绝负值枚举 OrderStatus\n";
+        std::cerr << "未拒绝负值枚举 AsterOrder::Status\n";
         return 1;
     }
     order = partial;

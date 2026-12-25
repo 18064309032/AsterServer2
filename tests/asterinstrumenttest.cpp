@@ -45,10 +45,10 @@ int main()
     instrument.setExpireDate(AsterDate(2027, 5, 15));
     instrument.setStartDeliveryDate(AsterDate(2027, 5, 16));
     instrument.setEndDeliveryDate(AsterDate(2027, 5, 20));
-    instrument.setLifePhase(Aster::InstrumentLifePhase::Started);
+    instrument.setLifePhase(AsterInstrument::LifePhase::Started);
     instrument.setTrading(true);
-    instrument.setPositionType(Aster::PositionType::Gross);
-    instrument.setPositionDateType(Aster::PositionDateType::UseHistory);
+    instrument.setPositionType(AsterInstrument::PositionType::Gross);
+    instrument.setPositionDateType(AsterInstrument::PositionDateType::UseHistory);
     instrument.setLongMarginRatio(0.08);
     instrument.setShortMarginRatio(0.09);
     instrument.setMaxMarginSide(true);
@@ -64,10 +64,10 @@ int main()
         instrument.expireDate() != AsterDate(2027, 5, 15) ||
         instrument.startDeliveryDate() != AsterDate(2027, 5, 16) ||
         instrument.endDeliveryDate() != AsterDate(2027, 5, 20) ||
-        instrument.lifePhase() != Aster::InstrumentLifePhase::Started ||
+        instrument.lifePhase() != AsterInstrument::LifePhase::Started ||
         instrument.isTrading() != true ||
-        instrument.positionType() != Aster::PositionType::Gross ||
-        instrument.positionDateType() != Aster::PositionDateType::UseHistory ||
+        instrument.positionType() != AsterInstrument::PositionType::Gross ||
+        instrument.positionDateType() != AsterInstrument::PositionDateType::UseHistory ||
         instrument.longMarginRatio() != 0.08 ||
         instrument.shortMarginRatio() != 0.09 ||
         instrument.usesMaxMarginSide() != true)
@@ -104,7 +104,7 @@ int main()
     }
     instrument.setMinMarketOrderVolume(0);
     instrument.setMaxMarketOrderVolume(0);
-    instrument.setLifePhase(Aster::InstrumentLifePhase::Expired);
+    instrument.setLifePhase(AsterInstrument::LifePhase::Expired);
     instrument.setTrading(false);
     if (!instrument.isValid() || instrument.isValidMarketOrderVolume(1) || instrument.isTrading())
     {
@@ -196,7 +196,7 @@ int main()
         return 1;
     }
     instrument = original;
-    instrument.setLifePhase(Aster::InstrumentLifePhase::Unknown);
+    instrument.setLifePhase(AsterInstrument::LifePhase::Unknown);
     if (instrument == original || instrument.isValid())
     {
         std::cerr << "合约生命周期阶段校验或比较错误\n";
@@ -210,14 +210,14 @@ int main()
         return 1;
     }
     instrument = original;
-    instrument.setPositionType(Aster::PositionType::Net);
+    instrument.setPositionType(AsterInstrument::PositionType::Net);
     if (instrument == original || !instrument.isValid())
     {
         std::cerr << "持仓类型校验或比较错误\n";
         return 1;
     }
     instrument = original;
-    instrument.setPositionDateType(Aster::PositionDateType::NoHistory);
+    instrument.setPositionDateType(AsterInstrument::PositionDateType::NoHistory);
     if (instrument == original || !instrument.isValid())
     {
         std::cerr << "持仓日期类型校验或比较错误\n";
@@ -245,10 +245,10 @@ int main()
         return 1;
     }
     instrument = original;
-    instrument.setPositionType(static_cast<Aster::PositionType>(-1));
+    instrument.setPositionType(static_cast<AsterInstrument::PositionType>(-1));
     if (instrument.isValid())
     {
-        std::cerr << "未拒绝负值枚举 PositionType\n";
+        std::cerr << "未拒绝负值枚举 AsterInstrument::PositionType\n";
         return 1;
     }
     instrument = original;

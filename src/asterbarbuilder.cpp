@@ -16,7 +16,7 @@ AsterBarBuilder::AsterBarBuilder()
     , m_previousBar()
     , m_currentBar()
     , m_lastBar()
-    , m_status(Aster::BarStatus::Ignored)
+    , m_status(AsterBarBuilder::Status::Ignored)
 {
 }
 
@@ -140,9 +140,9 @@ bool AsterBarBuilder::hasPreviousTick() const noexcept
     return !m_previousTick.instrumentCode().empty();
 }
 
-Aster::BarStatus AsterBarBuilder::update(const AsterTick& tick)
+AsterBarBuilder::Status AsterBarBuilder::update(const AsterTick& tick)
 {
-    m_status = Aster::BarStatus::Rejected;
+    m_status = AsterBarBuilder::Status::Rejected;
     if (!m_previousBar.instrumentCode().empty() || !accepts(tick))
     {
         return m_status;
@@ -160,7 +160,7 @@ Aster::BarStatus AsterBarBuilder::update(const AsterTick& tick)
     }
     if (sameDay && isDuplicate(tick))
     {
-        m_status = Aster::BarStatus::Ignored;
+        m_status = AsterBarBuilder::Status::Ignored;
         return m_status;
     }
 
@@ -178,7 +178,7 @@ Aster::BarStatus AsterBarBuilder::update(const AsterTick& tick)
     if (m_lastBar.contains(time))
     {
         m_previousTick = tick;
-        m_status = Aster::BarStatus::Ignored;
+        m_status = AsterBarBuilder::Status::Ignored;
         return m_status;
     }
     if (m_currentBar.contains(time) && !sameDay && m_interval.isIntraday())
@@ -206,16 +206,16 @@ Aster::BarStatus AsterBarBuilder::update(const AsterTick& tick)
     input.setSettlementPrice(tick.settlementPrice());
     input.setPreviousSettlementPrice(tick.previousSettlementPrice());
     m_status = aggregate(input, start, end);
-    if (m_status != Aster::BarStatus::Rejected)
+    if (m_status != AsterBarBuilder::Status::Rejected)
     {
         m_previousTick = tick;
     }
     return m_status;
 }
 
-Aster::BarStatus AsterBarBuilder::update(const AsterBar& bar)
+AsterBarBuilder::Status AsterBarBuilder::update(const AsterBar& bar)
 {
-    m_status = Aster::BarStatus::Rejected;
+    m_status = AsterBarBuilder::Status::Rejected;
     if (!isValid() || hasPreviousTick() || !bar.isCompleted() || !bar.isValid() ||
         (!m_instrumentCode.empty() && bar.instrumentCode() != m_instrumentCode))
     {
@@ -237,7 +237,7 @@ Aster::BarStatus AsterBarBuilder::update(const AsterBar& bar)
         if (bar.startTime() == m_previousBar.startTime() && bar.endTime() == m_previousBar.endTime() &&
             bar.tradingDate() == m_previousBar.tradingDate())
         {
-            m_status = Aster::BarStatus::Ignored;
+            m_status = AsterBarBuilder::Status::Ignored;
             return m_status;
         }
         if (bar.startTime() < m_previousBar.endTime())
@@ -252,7 +252,7 @@ Aster::BarStatus AsterBarBuilder::update(const AsterBar& bar)
     AsterDateTime sourceStart;
     AsterDateTime sourceEnd;
     const AsterDateTime anchor = source.isCalendar() && source != AsterInterval::days(1) && m_tradingHours.isValid()
-        ? AsterDateTime(bar.tradingDate(), m_tradingHours.day().front().start(), time.timeRepresentation())
+        ? AsterDateTime(bar.tradingDate(), m_tradingHours.dayStart(), time.timeRepresentation())
         : time;
     if (!periodBounds(source, anchor, bar.tradingDate(), sourceStart, sourceEnd))
     {
@@ -278,13 +278,13 @@ Aster::BarStatus AsterBarBuilder::update(const AsterBar& bar)
         return m_status;
     }
     m_status = aggregate(bar, start, end);
-    if (m_status == Aster::BarStatus::Rejected)
+    if (m_status == AsterBarBuilder::Status::Rejected)
     {
         return m_status;
     }
     m_previousBar = bar;
     // 一次只发布一根完成线。跳空时优先发布上一根，当前线可由 finish 或下一次输入完成。
-    if (m_status != Aster::BarStatus::Completed && bar.endTime() == end)
+    if (m_status != AsterBarBuilder::Status::Completed && bar.endTime() == end)
     {
         finish();
     }
@@ -293,25 +293,25 @@ Aster::BarStatus AsterBarBuilder::update(const AsterBar& bar)
 
 bool AsterBarBuilder::finish()
 {
-    m_status = Aster::BarStatus::Ignored;
+    m_status = AsterBarBuilder::Status::Ignored;
     if (!hasCurrentBar())
     {
         return false;
     }
     m_lastBar = m_currentBar;
     m_lastBar.setCompleted(true);
-    m_status = Aster::BarStatus::Completed;
+    m_status = AsterBarBuilder::Status::Completed;
     m_currentBar.clear();
     return true;
 }
 
 bool AsterBarBuilder::finish(const AsterDateTime& dateTime)
 {
-    m_status = Aster::BarStatus::Ignored;
+    m_status = AsterBarBuilder::Status::Ignored;
     return dateTime.isValid() && hasCurrentBar() && dateTime >= endTime() && finish();
 }
 
-Aster::BarStatus AsterBarBuilder::status() const noexcept
+AsterBarBuilder::Status AsterBarBuilder::status() const noexcept
 {
     return m_status;
 }
@@ -335,7 +335,7 @@ void AsterBarBuilder::clearCompletedBar() noexcept
 {
     if (hasCompletedBar())
     {
-        m_status = Aster::BarStatus::Ignored;
+        m_status = AsterBarBuilder::Status::Ignored;
     }
 }
 
@@ -371,7 +371,7 @@ bool AsterBarBuilder::hasCurrentBar() const noexcept
 
 bool AsterBarBuilder::hasCompletedBar() const noexcept
 {
-    return m_status == Aster::BarStatus::Completed;
+    return m_status == AsterBarBuilder::Status::Completed;
 }
 
 bool AsterBarBuilder::hasLastBar() const noexcept
@@ -397,17 +397,8 @@ bool AsterBarBuilder::contains(const AsterDateTime& dateTime) const
         date = dateTime.date();
         if (m_tradingHours.isNightSession(dateTime.time()))
         {
-            AsterDate night = date;
-            const std::vector<AsterTimeRange>& ranges = m_tradingHours.day();
-            for (const AsterTimeRange& range : ranges)
-            {
-                if (dateTime.time() >= range.start())
-                {
-                    night = date.addDays(1);
-                    break;
-                }
-            }
-            date = m_tradingCalendar.isValid() ? m_tradingCalendar.tradingDayForNight(night.addDays(-1)) : night;
+            const AsterDate night = dateTime.time() < m_tradingHours.dayStart() ? date.addDays(-1) : date;
+            date = m_tradingCalendar.isValid() ? m_tradingCalendar.tradingDayForNight(night) : night.addDays(1);
         }
     }
     return tradingBounds(m_interval, dateTime, date, start, end);
@@ -419,7 +410,7 @@ void AsterBarBuilder::reset()
     m_previousBar.clear();
     m_currentBar.clear();
     m_lastBar.clear();
-    m_status = Aster::BarStatus::Ignored;
+    m_status = AsterBarBuilder::Status::Ignored;
 }
 
 void AsterBarBuilder::clear()
@@ -447,7 +438,7 @@ bool AsterBarBuilder::periodDates(const AsterInterval& interval, const AsterDate
     {
         return false;
     }
-    if (interval.unit() == Aster::IntervalUnit::Day && m_tradingCalendar.isValid())
+    if (interval.unit() == AsterInterval::Unit::Day && m_tradingCalendar.isValid())
     {
         const std::int64_t index = std::ranges::lower_bound(days, date, std::ranges::less(), &AsterTradingDay::date) - days.begin();
         const std::int64_t begin = index - index % count;
@@ -456,20 +447,20 @@ bool AsterBarBuilder::periodDates(const AsterInterval& interval, const AsterDate
         last = days[static_cast<std::size_t>(limit - 1)].date();
         return true;
     }
-    if (interval.unit() == Aster::IntervalUnit::Day || interval.unit() == Aster::IntervalUnit::Week)
+    if (interval.unit() == AsterInterval::Unit::Day || interval.unit() == AsterInterval::Unit::Week)
     {
-        const std::int64_t width = interval.unit() == Aster::IntervalUnit::Week ? count * 7 : count;
+        const std::int64_t width = interval.unit() == AsterInterval::Unit::Week ? count * 7 : count;
         first = date.addDays(-(epoch.daysTo(date) % width));
         last = first.addDays(width - 1);
     }
     else
     {
         std::int64_t months = count;
-        if (interval.unit() == Aster::IntervalUnit::Quarter)
+        if (interval.unit() == AsterInterval::Unit::Quarter)
         {
             months *= 3;
         }
-        else if (interval.unit() == Aster::IntervalUnit::Year)
+        else if (interval.unit() == AsterInterval::Unit::Year)
         {
             months *= 12;
         }
@@ -525,7 +516,7 @@ bool AsterBarBuilder::periodBounds(const AsterInterval& interval, const AsterDat
         }
         else
         {
-            const AsterTime open = m_tradingHours.day().front().start();
+            const AsterTime open = m_tradingHours.dayStart();
             if (first != date)
             {
                 AsterDateTime firstOpen;
@@ -551,20 +542,20 @@ bool AsterBarBuilder::periodBounds(const AsterInterval& interval, const AsterDat
     return start.isValid() && end.isValid() && start <= time && time < end;
 }
 
-Aster::BarStatus AsterBarBuilder::aggregate(const AsterBar& input, const AsterDateTime& start, const AsterDateTime& end)
+AsterBarBuilder::Status AsterBarBuilder::aggregate(const AsterBar& input, const AsterDateTime& start, const AsterDateTime& end)
 {
     const bool continuing = hasCurrentBar() && end == endTime();
-    Aster::BarStatus status = Aster::BarStatus::Updated;
+    AsterBarBuilder::Status status = AsterBarBuilder::Status::Updated;
     if (continuing)
     {
         if (input.volume() > std::numeric_limits<std::int64_t>::max() - m_currentBar.volume())
         {
-            return Aster::BarStatus::Rejected;
+            return AsterBarBuilder::Status::Rejected;
         }
         const double turnover = m_currentBar.turnover() + input.turnover();
         if (std::isinf(turnover))
         {
-            return Aster::BarStatus::Rejected;
+            return AsterBarBuilder::Status::Rejected;
         }
         m_currentBar.setVolume(m_currentBar.volume() + input.volume());
         m_currentBar.setTurnover(turnover);
@@ -575,9 +566,9 @@ Aster::BarStatus AsterBarBuilder::aggregate(const AsterBar& input, const AsterDa
     {
         if ((hasCurrentBar() && start < endTime()) || (hasLastBar() && start < m_lastBar.endTime()))
         {
-            return Aster::BarStatus::Rejected;
+            return AsterBarBuilder::Status::Rejected;
         }
-        status = finish() ? Aster::BarStatus::Completed : Aster::BarStatus::Started;
+        status = finish() ? AsterBarBuilder::Status::Completed : AsterBarBuilder::Status::Started;
         if (m_instrumentCode.empty())
         {
             m_instrumentCode = input.instrumentCode();
@@ -609,7 +600,7 @@ bool AsterBarBuilder::tradingBounds(const AsterInterval& interval, const AsterDa
                                     AsterDateTime& start, AsterDateTime& end) const
 {
     const bool scheduled = m_tradingCalendar.isValid();
-    const AsterTradingDay day = m_tradingCalendar.tradingDay(date);
+    AsterTradingDay day = m_tradingCalendar.tradingDay(date);
     if (scheduled && !day.isValid())
     {
         return false;
@@ -630,78 +621,42 @@ bool AsterBarBuilder::tradingBounds(const AsterInterval& interval, const AsterDa
         return start.isValid() && end.isValid();
     }
 
-    // 时段可无序传入。凌晨的独立夜盘段归入夜盘开盘日期的次日。
-    AsterTime firstDay = m_tradingHours.day().front().start();
-    for (const AsterTimeRange& range : m_tradingHours.day())
-    {
-        firstDay = std::min(firstDay, range.start());
-    }
-    const bool night = m_tradingHours.isNightSession(clock);
-    AsterDate nightDate = day.nightDate();
     if (!scheduled)
     {
-        if (interval == AsterInterval::days(1) && m_interval == interval && m_currentBar.tradingDate() == date && m_tradingHours.isNightSession(m_currentBar.startTime().time()))
+        // 没有交易日历时，从当前日线、上一笔行情或本次时间推断夜盘日期。
+        AsterDateTime night;
+        if (interval == AsterInterval::days(1) && m_interval == interval && m_currentBar.tradingDate() == date &&
+            m_tradingHours.isNightSession(m_currentBar.startTime().time()))
         {
-            const AsterDateTime first = m_currentBar.startTime();
-            nightDate = first.time() < firstDay ? first.date().addDays(-1) : first.date();
+            night = m_currentBar.startTime();
         }
         else if (hasPreviousTick() && tradingDate() == date && m_tradingHours.isNightSession(m_previousTick.dateTime().time()))
         {
-            const AsterDateTime previous = m_previousTick.dateTime();
-            nightDate = previous.time() < firstDay ? previous.date().addDays(-1) : previous.date();
+            night = m_previousTick.dateTime();
         }
-        else if (night)
+        else if (m_tradingHours.isNightSession(clock))
         {
-            nightDate = clock < firstDay ? actual.addDays(-1) : actual;
+            night = time;
         }
-        if (nightDate.isValid() && nightDate >= date)
+        AsterDate nightDate = night.date();
+        if (night.isValid() && night.time() < m_tradingHours.dayStart())
         {
-            return false;
+            nightDate = nightDate.addDays(-1);
         }
+        day = AsterTradingDay(date, nightDate);
     }
 
-    const bool daily = interval.isCalendar();
-    bool matched = false;
-    for (const bool overnight : {false, true})
+    const std::vector<AsterDateTimeRange> sessions = m_tradingHours.sessions(day, zone);
+    for (const AsterDateTimeRange& session : sessions)
     {
-        const std::vector<AsterTimeRange>& ranges = overnight ? m_tradingHours.night() : m_tradingHours.day();
-        if (overnight && !nightDate.isValid())
+        if (session.contains(time))
         {
-            continue;
-        }
-        for (const AsterTimeRange& range : ranges)
-        {
-            if (!daily && !range.contains(clock))
-            {
-                continue;
-            }
-            AsterDate opening = overnight ? nightDate : date;
-            if (overnight && range.start() < firstDay)
-            {
-                opening = opening.addDays(1);
-            }
-            const AsterDate closing = range.crossesMidnight() ? opening.addDays(1) : opening;
-            const AsterDateTime from(opening, range.start(), zone);
-            const AsterDateTime to(closing, range.end(), zone);
-            if (!from.isValid() || !to.isValid() || from >= to)
-            {
-                return false;
-            }
-            if (time >= from && time < to)
-            {
-                matched = true;
-            }
-            if (!start.isValid() || from < start)
-            {
-                start = from;
-            }
-            if (!end.isValid() || to > end)
-            {
-                end = to;
-            }
+            start = interval.isCalendar() ? sessions.front().start() : session.start();
+            end = interval.isCalendar() ? sessions.back().end() : session.end();
+            return true;
         }
     }
-    return matched;
+    return false;
 }
 
 bool AsterBarBuilder::isDuplicate(const AsterTick& tick) const

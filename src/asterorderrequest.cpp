@@ -4,15 +4,11 @@
 #include "asterorderrequest.h"
 
 AsterOrderRequest::AsterOrderRequest()
-    : m_brokerId()
-    , m_investorId()
-    , m_userId()
-    , m_accountId()
+    : m_accountId()
     , m_investUnitId()
     , m_exchangeCode()
-    , m_instrumentCode()
+    , m_nativeInstrumentCode()
     , m_orderRef()
-    , m_requestId(0)
     , m_currency()
     , m_clientId()
     , m_businessUnit()
@@ -37,36 +33,6 @@ AsterOrderRequest::AsterOrderRequest()
     , m_ipAddress()
     , m_sessionRequestSequence(0)
 {
-}
-
-const std::string& AsterOrderRequest::brokerId() const noexcept
-{
-    return m_brokerId;
-}
-
-void AsterOrderRequest::setBrokerId(const std::string& brokerId)
-{
-    m_brokerId = brokerId;
-}
-
-const std::string& AsterOrderRequest::investorId() const noexcept
-{
-    return m_investorId;
-}
-
-void AsterOrderRequest::setInvestorId(const std::string& investorId)
-{
-    m_investorId = investorId;
-}
-
-const std::string& AsterOrderRequest::userId() const noexcept
-{
-    return m_userId;
-}
-
-void AsterOrderRequest::setUserId(const std::string& userId)
-{
-    m_userId = userId;
 }
 
 const std::string& AsterOrderRequest::accountId() const noexcept
@@ -99,14 +65,14 @@ void AsterOrderRequest::setExchangeCode(const std::string& exchangeCode)
     m_exchangeCode = exchangeCode;
 }
 
-const std::string& AsterOrderRequest::instrumentCode() const noexcept
+const std::string& AsterOrderRequest::nativeInstrumentCode() const noexcept
 {
-    return m_instrumentCode;
+    return m_nativeInstrumentCode;
 }
 
-void AsterOrderRequest::setInstrumentCode(const std::string& instrumentCode)
+void AsterOrderRequest::setNativeInstrumentCode(const std::string& nativeInstrumentCode)
 {
-    m_instrumentCode = instrumentCode;
+    m_nativeInstrumentCode = nativeInstrumentCode;
 }
 
 const std::string& AsterOrderRequest::orderRef() const noexcept
@@ -117,16 +83,6 @@ const std::string& AsterOrderRequest::orderRef() const noexcept
 void AsterOrderRequest::setOrderRef(const std::string& orderRef)
 {
     m_orderRef = orderRef;
-}
-
-int AsterOrderRequest::requestId() const noexcept
-{
-    return m_requestId;
-}
-
-void AsterOrderRequest::setRequestId(int requestId) noexcept
-{
-    m_requestId = requestId;
 }
 
 const std::string& AsterOrderRequest::currency() const noexcept
@@ -361,10 +317,10 @@ void AsterOrderRequest::setSessionRequestSequence(int sessionRequestSequence) no
 
 bool AsterOrderRequest::isValid() const noexcept
 {
-    if (!isValidCode(m_brokerId) || !isValidCode(m_investorId) || !isValidCode(m_instrumentCode) ||
+    if (!isValidCode(m_nativeInstrumentCode) ||
         (!m_exchangeCode.empty() && !isValidCode(m_exchangeCode)) ||
         (!m_investUnitId.empty() && !isValidCode(m_investUnitId)) ||
-        (!m_userId.empty() && !isValidCode(m_userId)) || m_requestId < 0 || m_sessionRequestSequence < 0)
+        m_sessionRequestSequence < 0)
     {
         return false;
     }
@@ -399,9 +355,9 @@ bool AsterOrderRequest::isValid() const noexcept
 
 bool AsterOrderRequest::isEmpty() const noexcept
 {
-    return m_brokerId.empty() && m_investorId.empty() && m_userId.empty() && m_accountId.empty() &&
-           m_investUnitId.empty() && m_exchangeCode.empty() && m_instrumentCode.empty() &&
-           m_orderRef.empty() && m_requestId == 0 && m_currency.empty() && m_clientId.empty() &&
+    return m_accountId.empty() &&
+           m_investUnitId.empty() && m_exchangeCode.empty() && m_nativeInstrumentCode.empty() &&
+           m_orderRef.empty() && m_currency.empty() && m_clientId.empty() &&
            m_businessUnit.empty() && m_direction == Aster::Direction::Unknown &&
            m_offsetFlag == Aster::OffsetFlag::Unknown && m_hedgeFlag == Aster::HedgeFlag::Unknown &&
            m_priceType == Aster::OrderPriceType::Unknown && std::isnan(m_limitPrice) &&

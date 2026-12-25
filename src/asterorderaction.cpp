@@ -4,17 +4,13 @@
 #include "asterorderaction.h"
 
 AsterOrderAction::AsterOrderAction()
-    : m_brokerId()
-    , m_investorId()
-    , m_userId()
-    , m_investUnitId()
+    : m_investUnitId()
     , m_exchangeCode()
-    , m_instrumentCode()
+    , m_nativeInstrumentCode()
     , m_orderRef()
     , m_orderSysId()
     , m_frontId(0)
     , m_sessionId(0)
-    , m_requestId(0)
     , m_orderActionRef(0)
     , m_actionFlag(Aster::ActionFlag::Unknown)
     , m_limitPrice(std::numeric_limits<double>::quiet_NaN())
@@ -24,36 +20,6 @@ AsterOrderAction::AsterOrderAction()
     , m_ipAddress()
     , m_sessionRequestSequence(0)
 {
-}
-
-const std::string& AsterOrderAction::brokerId() const noexcept
-{
-    return m_brokerId;
-}
-
-void AsterOrderAction::setBrokerId(const std::string& brokerId)
-{
-    m_brokerId = brokerId;
-}
-
-const std::string& AsterOrderAction::investorId() const noexcept
-{
-    return m_investorId;
-}
-
-void AsterOrderAction::setInvestorId(const std::string& investorId)
-{
-    m_investorId = investorId;
-}
-
-const std::string& AsterOrderAction::userId() const noexcept
-{
-    return m_userId;
-}
-
-void AsterOrderAction::setUserId(const std::string& userId)
-{
-    m_userId = userId;
 }
 
 const std::string& AsterOrderAction::investUnitId() const noexcept
@@ -76,14 +42,14 @@ void AsterOrderAction::setExchangeCode(const std::string& exchangeCode)
     m_exchangeCode = exchangeCode;
 }
 
-const std::string& AsterOrderAction::instrumentCode() const noexcept
+const std::string& AsterOrderAction::nativeInstrumentCode() const noexcept
 {
-    return m_instrumentCode;
+    return m_nativeInstrumentCode;
 }
 
-void AsterOrderAction::setInstrumentCode(const std::string& instrumentCode)
+void AsterOrderAction::setNativeInstrumentCode(const std::string& nativeInstrumentCode)
 {
-    m_instrumentCode = instrumentCode;
+    m_nativeInstrumentCode = nativeInstrumentCode;
 }
 
 const std::string& AsterOrderAction::orderRef() const noexcept
@@ -124,16 +90,6 @@ int AsterOrderAction::sessionId() const noexcept
 void AsterOrderAction::setSessionId(int sessionId) noexcept
 {
     m_sessionId = sessionId;
-}
-
-int AsterOrderAction::requestId() const noexcept
-{
-    return m_requestId;
-}
-
-void AsterOrderAction::setRequestId(int requestId) noexcept
-{
-    m_requestId = requestId;
 }
 
 int AsterOrderAction::orderActionRef() const noexcept
@@ -218,10 +174,10 @@ void AsterOrderAction::setSessionRequestSequence(int sessionRequestSequence) noe
 
 bool AsterOrderAction::isValid() const noexcept
 {
-    if (!isValidCode(m_brokerId) || !isValidCode(m_investorId) || !isValidCode(m_instrumentCode) ||
+    if (!isValidCode(m_nativeInstrumentCode) ||
         (!m_exchangeCode.empty() && !isValidCode(m_exchangeCode)) ||
         (!m_investUnitId.empty() && !isValidCode(m_investUnitId)) ||
-        (!m_userId.empty() && !isValidCode(m_userId)) || m_requestId < 0 || m_sessionRequestSequence < 0)
+        m_sessionRequestSequence < 0)
     {
         return false;
     }
@@ -239,9 +195,9 @@ bool AsterOrderAction::isValid() const noexcept
 
 bool AsterOrderAction::isEmpty() const noexcept
 {
-    return m_brokerId.empty() && m_investorId.empty() && m_userId.empty() && m_investUnitId.empty() &&
-           m_exchangeCode.empty() && m_instrumentCode.empty() && m_orderRef.empty() &&
-           m_orderSysId.empty() && m_frontId == 0 && m_sessionId == 0 && m_requestId == 0 &&
+    return m_investUnitId.empty() &&
+           m_exchangeCode.empty() && m_nativeInstrumentCode.empty() && m_orderRef.empty() &&
+           m_orderSysId.empty() && m_frontId == 0 && m_sessionId == 0 &&
            m_orderActionRef == 0 && m_actionFlag == Aster::ActionFlag::Unknown && std::isnan(m_limitPrice) &&
            m_volumeChange == 0 && m_memo.empty() && m_macAddress.empty() && m_ipAddress.empty() &&
            m_sessionRequestSequence == 0;

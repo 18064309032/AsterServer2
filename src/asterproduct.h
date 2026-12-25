@@ -4,13 +4,26 @@
 
 #include "asterexchange.h"
 #include "astertradinghours.h"
-#include "astertypedef.h"
 
 /**
  * @brief 品种基础资料，按值保存交易所编码和常规交易时间，不依赖外部对象的生命周期。
  */
 class AsterProduct
 {
+public:
+    enum class Type
+    {
+        Unknown,        ///< 未知类型。
+        Futures,        ///< 期货。
+        FuturesOption,  ///< 期货期权。
+        Combination,    ///< 组合。
+        Spot,           ///< 即期。
+        EFP,            ///< 期转现。
+        SpotOption,     ///< 现货期权。
+        TAS,            ///< TAS 合约。
+        MetalIndex      ///< 金属指数。
+    };
+
 public:
     /**
      * @brief 创建无效品种，类型为 Unknown，其他字段为空。
@@ -72,14 +85,14 @@ public:
      *
      * @return 产品类型，未设置时返回 Unknown。
      */
-    Aster::ProductType type() const noexcept;
+    Type type() const noexcept;
 
     /**
      * @brief 设置产品类型，其他字段保持不变。
      *
      * @param type 产品类型。Unknown 或未定义的枚举值使品种无效。
      */
-    void setType(Aster::ProductType type) noexcept;
+    void setType(Type type) noexcept;
 
     /**
      * @brief 获取交易币种。
@@ -132,7 +145,7 @@ private:
     std::string m_exchangeCode; ///< 所属交易所编码。
     std::string m_code; ///< 品种代码。
     std::string m_name; ///< 品种名称。
-    Aster::ProductType m_type; ///< 产品类型。
+    Type m_type; ///< 产品类型。
     std::string m_currency; ///< 交易币种代码。
 
     AsterTradingHours m_tradingHours; ///< 品种常规交易时间的值副本。
