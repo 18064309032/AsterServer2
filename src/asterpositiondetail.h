@@ -82,6 +82,20 @@ public:
     void setInstrumentCode(const std::string& instrumentCode);
 
     /**
+     * @brief 获取原生合约编码。
+     *
+     * @return 对象持有的原生编码引用，未提供时为空。
+     */
+    const std::string& nativeInstrumentCode() const noexcept;
+
+    /**
+     * @brief 设置原生合约编码。
+     *
+     * @param nativeInstrumentCode 柜台返回的合约编码，允许为空，不改变标准编码。
+     */
+    void setNativeInstrumentCode(const std::string& nativeInstrumentCode);
+
+    /**
      * @brief 获取投资单元代码。
      *
      * @return 本明细持有的只读字符串引用。
@@ -569,6 +583,7 @@ private:
     std::string m_investorId;                           ///< 投资者代码
     std::string m_exchangeCode;                         ///< 交易所编码
     std::string m_instrumentCode;                       ///< 标准合约编码
+    std::string m_nativeInstrumentCode;                 ///< 原生合约编码
     std::string m_investUnitId;                         ///< 投资单元代码
     std::string m_combinationInstrumentCode;            ///< 组合合约编码
     std::string m_tradeId;                              ///< 开仓成交编号

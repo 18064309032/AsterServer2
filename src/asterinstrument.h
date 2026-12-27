@@ -3,9 +3,10 @@
 #include <string>
 
 #include "asterdate.h"
+#include "asterproduct.h"
 
 /**
- * @brief 普通期货合约，按值保存品种编码和原生编码，标准编码由品种及交割年月决定。
+ * @brief 合约资料，分别保留原生标识、交易所标识和本地品种编码。
  */
 class AsterInstrument
 {
@@ -19,18 +20,27 @@ public:
         Expired     ///< 已到期。
     };
 
-    enum class PositionType
+    enum class OptionType
     {
         Unknown, ///< 未知。
-        Net,     ///< 净持仓。
-        Gross    ///< 综合持仓。
+        Call, ///< 看涨。
+        Put ///< 看跌。
     };
 
-    enum class PositionDateType
+    enum class CombinationType
     {
-        Unknown,    ///< 未知。
-        UseHistory, ///< 区分今昨仓。
-        NoHistory   ///< 不区分今昨仓。
+        Unknown, ///< 未知。
+        Futures, ///< 期货组合。
+        BullSpread, ///< 牛市垂直价差。
+        BearSpread, ///< 熊市垂直价差。
+        Straddle, ///< 跨式。
+        Strangle, ///< 宽跨式。
+        Covered, ///< 备兑。
+        CalendarSpread, ///< 时间价差。
+        OptionLock, ///< 期权对锁。
+        BuyCovered, ///< 买备兑。
+        BuyVertical, ///< 买入期权垂直价差。
+        SellVertical ///< 卖出期权垂直价差。
     };
 
 public:
@@ -41,7 +51,7 @@ public:
 
 public:
     /**
-     * @brief 检查普通期货合约资料的完整性，不判断当前能否交易。
+     * @brief 检查合约资料的完整性，不判断当前能否交易。
      * 市价手数上下限可同时为零，创建日和成对的交割起止日期可缺省。
      *
      * @return 身份、名称、交易规格、上市与到期日期及生命周期有效，且可选资料无冲突时为真。
@@ -65,7 +75,7 @@ public:
     /**
      * @brief 按品种编码、年份末两位和两位月份生成普通期货标准编码，保留大小写。
      *
-     * @return 品种编码无效或交割年月无效时返回空串。
+     * @return 非普通期货、品种编码无效或交割年月无效时返回空串。
      */
     std::string code() const;
 
@@ -304,30 +314,30 @@ public:
     /**
      * @brief 获取持仓类型。
      *
-     * @return 当前值，默认为 PositionType::Unknown。
+     * @return 当前值，默认为 AsterProduct::PositionType::Unknown。
      */
-    PositionType positionType() const noexcept;
+    AsterProduct::PositionType positionType() const noexcept;
 
     /**
      * @brief 设置持仓类型。
      *
      * @param positionType 持仓类型。
      */
-    void setPositionType(PositionType positionType) noexcept;
+    void setPositionType(AsterProduct::PositionType positionType) noexcept;
 
     /**
      * @brief 获取持仓日期类型。
      *
-     * @return 当前值，默认为 PositionDateType::Unknown。
+     * @return 当前值，默认为 AsterProduct::PositionDateType::Unknown。
      */
-    PositionDateType positionDateType() const noexcept;
+    AsterProduct::PositionDateType positionDateType() const noexcept;
 
     /**
      * @brief 设置持仓日期类型。
      *
      * @param positionDateType 持仓日期类型。
      */
-    void setPositionDateType(PositionDateType positionDateType) noexcept;
+    void setPositionDateType(AsterProduct::PositionDateType positionDateType) noexcept;
 
     /**
      * @brief 获取接口提供的多头保证金率。
@@ -370,6 +380,132 @@ public:
      * @param maxMarginSide 是否采用大额单边保证金算法。
      */
     void setMaxMarginSide(bool maxMarginSide) noexcept;
+
+    /**
+     * @brief 获取交易所代码。
+     *
+     * @return 由对象持有的只读引用。
+     */
+    const std::string& exchangeCode() const noexcept;
+
+    /**
+     * @brief 设置交易所代码。
+     *
+     * @param exchangeCode 交易所代码，按值复制。
+     */
+    void setExchangeCode(const std::string& exchangeCode);
+
+    /**
+     * @brief 获取柜台原生品种代码。
+     *
+     * @return 由对象持有的只读引用。
+     */
+    const std::string& nativeProductCode() const noexcept;
+
+    /**
+     * @brief 设置柜台原生品种代码。
+     *
+     * @param nativeProductCode 柜台原生品种代码，按值复制。
+     */
+    void setNativeProductCode(const std::string& nativeProductCode);
+
+    /**
+     * @brief 获取交易所合约代码。
+     *
+     * @return 由对象持有的只读引用。
+     */
+    const std::string& exchangeInstrumentCode() const noexcept;
+
+    /**
+     * @brief 设置交易所合约代码。
+     *
+     * @param exchangeInstrumentCode 交易所合约代码，按值复制。
+     */
+    void setExchangeInstrumentCode(const std::string& exchangeInstrumentCode);
+
+    /**
+     * @brief 获取品种类别。
+     *
+     * @return 品种类别。
+     */
+    AsterProduct::Type productType() const noexcept;
+
+    /**
+     * @brief 设置品种类别。
+     *
+     * @param productType 品种类别。
+     */
+    void setProductType(AsterProduct::Type productType) noexcept;
+
+    /**
+     * @brief 获取执行价。
+     *
+     * @return 执行价。
+     */
+    double strikePrice() const noexcept;
+
+    /**
+     * @brief 设置执行价。
+     *
+     * @param strikePrice 执行价。
+     */
+    void setStrikePrice(double strikePrice) noexcept;
+
+    /**
+     * @brief 获取期权类型。
+     *
+     * @return 期权类型。
+     */
+    OptionType optionType() const noexcept;
+
+    /**
+     * @brief 设置期权类型。
+     *
+     * @param optionType 期权类型。
+     */
+    void setOptionType(OptionType optionType) noexcept;
+
+    /**
+     * @brief 获取标的合约代码。
+     *
+     * @return 由对象持有的只读引用。
+     */
+    const std::string& underlyingInstrumentCode() const noexcept;
+
+    /**
+     * @brief 设置标的合约代码。
+     *
+     * @param underlyingInstrumentCode 标的合约代码，按值复制。
+     */
+    void setUnderlyingInstrumentCode(const std::string& underlyingInstrumentCode);
+
+    /**
+     * @brief 获取标的乘数。
+     *
+     * @return 标的乘数。
+     */
+    double underlyingMultiple() const noexcept;
+
+    /**
+     * @brief 设置标的乘数。
+     *
+     * @param underlyingMultiple 标的乘数。
+     */
+    void setUnderlyingMultiple(double underlyingMultiple) noexcept;
+
+    /**
+     * @brief 获取组合类型。
+     *
+     * @return 组合类型。
+     */
+    CombinationType combinationType() const noexcept;
+
+    /**
+     * @brief 设置组合类型。
+     *
+     * @param combinationType 组合类型。
+     */
+    void setCombinationType(CombinationType combinationType) noexcept;
 
     /**
      * @brief 按上市日至到期日的闭区间判断，不判断休市或暂停交易。
@@ -480,9 +616,19 @@ private:
     AsterDate m_endDeliveryDate; ///< 结束交割日
     LifePhase m_lifePhase; ///< 合约生命周期阶段
     bool m_trading; ///< 接口报告的当前交易标志
-    PositionType m_positionType; ///< 持仓类型
-    PositionDateType m_positionDateType; ///< 持仓日期类型
+    AsterProduct::PositionType m_positionType; ///< 持仓类型
+    AsterProduct::PositionDateType m_positionDateType; ///< 持仓日期类型
     double m_longMarginRatio; ///< 接口提供的多头保证金率
     double m_shortMarginRatio; ///< 接口提供的空头保证金率
     bool m_maxMarginSide; ///< 是否采用大额单边保证金算法
+
+    std::string m_exchangeCode; ///< 交易所代码。
+    std::string m_nativeProductCode; ///< 柜台原生品种代码。
+    std::string m_exchangeInstrumentCode; ///< 交易所合约代码。
+    AsterProduct::Type m_productType; ///< 品种类别。
+    double m_strikePrice; ///< 执行价。
+    OptionType m_optionType; ///< 期权类型。
+    std::string m_underlyingInstrumentCode; ///< 标的合约代码。
+    double m_underlyingMultiple; ///< 标的乘数。
+    CombinationType m_combinationType; ///< 组合类型。
 };

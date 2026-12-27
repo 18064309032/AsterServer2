@@ -1,5 +1,6 @@
 #include <iostream>
 #include <limits>
+#include <stdexcept>
 
 #include "asterorderrequest.h"
 
@@ -44,6 +45,42 @@ int main()
     item.setMacAddress("00:00:00:00:00:00");
     item.setIpAddress("192.0.2.1");
     item.setSessionRequestSequence(5);
+    {
+        AsterOrderRequest extra = item;
+        extra.setLegFlags(0, Aster::OffsetFlag::Open, Aster::HedgeFlag::Speculation);
+        extra.setLegFlags(1, Aster::OffsetFlag::Close, Aster::HedgeFlag::Hedge);
+        if (!extra.isValid() ||
+            extra.offsetFlag() != Aster::OffsetFlag::Open ||
+            extra.hedgeFlag() != Aster::HedgeFlag::Speculation ||
+            extra.legOffsetFlag(1) != Aster::OffsetFlag::Close ||
+            extra.legHedgeFlag(1) != Aster::HedgeFlag::Hedge)
+        {
+            std::cerr << "AsterOrderRequest 扩展资料读取或校验失败\n";
+            return 1;
+        }
+        extra.setLegFlags(4, Aster::OffsetFlag::Open, Aster::HedgeFlag::Hedge);
+        if (extra.isValid())
+        {
+            std::cerr << "AsterOrderRequest 未拒绝无效扩展资料\n";
+            return 1;
+        }
+        extra.clear();
+        try
+        {
+            extra.setLegFlags(5, Aster::OffsetFlag::Open, Aster::HedgeFlag::Hedge);
+            std::cerr << "未拒绝第六腿\n";
+            return 1;
+        }
+        catch (const std::out_of_range&)
+        {
+            // 越界不能写入任何一腿。
+        }
+        if (!extra.isEmpty())
+        {
+            std::cerr << "AsterOrderRequest 重置后仍有扩展字段\n";
+            return 1;
+        }
+    }
     if (!item.isValid() || item.isEmpty() ||
         item.accountId() != "001" ||
         item.investUnitId() != "unit" ||

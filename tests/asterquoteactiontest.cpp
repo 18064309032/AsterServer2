@@ -17,6 +17,28 @@ int main()
         return 1;
     }
     AsterQuoteAction item("TEST01", "EX", "Q01");
+    {
+        AsterQuoteAction extra = item;
+        extra.setSessionRequestSequence(2);
+        if (!extra.isValid() ||
+            extra.sessionRequestSequence() != 2)
+        {
+            std::cerr << "AsterQuoteAction 扩展资料读取或校验失败\n";
+            return 1;
+        }
+        extra.setSessionRequestSequence(-1);
+        if (extra.isValid())
+        {
+            std::cerr << "AsterQuoteAction 未拒绝无效扩展资料\n";
+            return 1;
+        }
+        extra.clear();
+        if (!extra.isEmpty())
+        {
+            std::cerr << "AsterQuoteAction 重置后仍有扩展字段\n";
+            return 1;
+        }
+    }
     if (item.isEmpty() || !item.isValid())
     {
         std::cerr << "有效参数被拒绝\n";

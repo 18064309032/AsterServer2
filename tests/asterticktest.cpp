@@ -52,6 +52,38 @@ int main()
     tick.setAsk3(AsterPriceLevel(226.5, 26));
     tick.setAsk4(AsterPriceLevel(227.5, 27));
     tick.setAsk5(AsterPriceLevel(228.5, 28));
+    {
+        AsterTick extra = tick;
+        extra.setExchangeCode("X1");
+        extra.setExchangeInstrumentCode("X1");
+        extra.setPreviousDelta(0.5);
+        extra.setCurrentDelta(0.5);
+        extra.setBandingUpperPrice(0.5);
+        extra.setBandingLowerPrice(0.5);
+        if (!extra.isValid() ||
+            extra.exchangeCode() != "X1" ||
+            extra.exchangeInstrumentCode() != "X1" ||
+            extra.previousDelta() != 0.5 ||
+            extra.currentDelta() != 0.5 ||
+            extra.bandingUpperPrice() != 0.5 ||
+            extra.bandingLowerPrice() != 0.5)
+        {
+            std::cerr << "AsterTick 扩展资料读取或校验失败\n";
+            return 1;
+        }
+        extra.setBandingUpperPrice(-1.0);
+        if (extra.isValid())
+        {
+            std::cerr << "AsterTick 未拒绝无效扩展资料\n";
+            return 1;
+        }
+        extra.clear();
+        if (!extra.isEmpty())
+        {
+            std::cerr << "AsterTick 重置后仍有扩展字段\n";
+            return 1;
+        }
+    }
     if (!tick.isValid() || tick.isEmpty() ||
         tick.instrumentCode() != "MA2705" ||
         tick.tradingDate() != tradingDate ||

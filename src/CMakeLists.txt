@@ -181,6 +181,57 @@ add_library(AsterEvent STATIC
     events/trade/asterorderevent.h events/trade/asterorderevent.cpp
     events/trade/asterordererrorevent.h events/trade/asterordererrorevent.cpp
     events/trade/astertradeevent.h events/trade/astertradeevent.cpp
+    events/account/asterbankaccountevent.h events/account/asterbankaccountevent.cpp
+    events/account/asterbankbalanceevent.h events/account/asterbankbalanceevent.cpp
+    events/account/asterbanktransferevent.h events/account/asterbanktransferevent.cpp
+    events/account/astercfmmccredentialstatusevent.h events/account/astercfmmccredentialstatusevent.cpp
+    events/account/astercombinedpositiondetailevent.h events/account/astercombinedpositiondetailevent.cpp
+    events/account/asterewarrantoffsetevent.h events/account/asterewarrantoffsetevent.cpp
+    events/account/asterinvestorevent.h events/account/asterinvestorevent.cpp
+    events/account/asterinvestorprodrcamsmarginevent.h events/account/asterinvestorprodrcamsmarginevent.cpp
+    events/account/asterinvestorprodrulemarginevent.h events/account/asterinvestorprodrulemarginevent.cpp
+    events/account/asterinvestorprodspbmdetailevent.h events/account/asterinvestorprodspbmdetailevent.cpp
+    events/account/asterinvestorproductgroupmarginevent.h events/account/asterinvestorproductgroupmarginevent.cpp
+    events/account/asterinvestunitevent.h events/account/asterinvestunitevent.cpp
+    events/account/asterrcamsinvestorcombpositionevent.h events/account/asterrcamsinvestorcombpositionevent.cpp
+    events/account/astersecagentaccountmapevent.h events/account/astersecagentaccountmapevent.cpp
+    events/account/astersecagentcheckmodeevent.h events/account/astersecagentcheckmodeevent.cpp
+    events/account/astersecagenttradeinfoevent.h events/account/astersecagenttradeinfoevent.cpp
+    events/account/asterspmmmarginevent.h events/account/asterspmmmarginevent.cpp
+    events/account/astertradingcodeevent.h events/account/astertradingcodeevent.cpp
+    events/account/astertransferbankevent.h events/account/astertransferbankevent.cpp
+    events/account/astertransferserialevent.h events/account/astertransferserialevent.cpp
+    events/ctp/asterheartbeatwarningevent.h events/ctp/asterheartbeatwarningevent.cpp
+    events/ctp/asterloginverificationevent.h events/ctp/asterloginverificationevent.cpp
+    events/ctp/asterpasswordupdateevent.h events/ctp/asterpasswordupdateevent.cpp
+    events/data/asterexchangerateevent.h events/data/asterexchangerateevent.cpp
+    events/data/asterproductgroupevent.h events/data/asterproductgroupevent.cpp
+    events/trade/asterbrokertradingalgosevent.h events/trade/asterbrokertradingalgosevent.cpp
+    events/trade/asterbrokertradingparamsevent.h events/trade/asterbrokertradingparamsevent.cpp
+    events/trade/astercombinationactionevent.h events/trade/astercombinationactionevent.cpp
+    events/trade/astercombinationmarginparameterevent.h events/trade/astercombinationmarginparameterevent.cpp
+    events/trade/astercommissionrateevent.h events/trade/astercommissionrateevent.cpp
+    events/trade/asterexecorderevent.h events/trade/asterexecorderevent.cpp
+    events/trade/asterforquoteevent.h events/trade/asterforquoteevent.cpp
+    events/trade/asterinvestorportfolioconfigevent.h events/trade/asterinvestorportfolioconfigevent.cpp
+    events/trade/astermarginrateevent.h events/trade/astermarginrateevent.cpp
+    events/trade/astermaxordervolumeevent.h events/trade/astermaxordervolumeevent.cpp
+    events/trade/asteroptioninstrtradecostevent.h events/trade/asteroptioninstrtradecostevent.cpp
+    events/trade/asteroptionselfcloseevent.h events/trade/asteroptionselfcloseevent.cpp
+    events/trade/asterorderresponseevent.h events/trade/asterorderresponseevent.cpp
+    events/trade/asterparkedorderevent.h events/trade/asterparkedorderevent.cpp
+    events/trade/asterquoteevent.h events/trade/asterquoteevent.cpp
+    events/trade/asterrcamscombproductinfoevent.h events/trade/asterrcamscombproductinfoevent.cpp
+    events/trade/asterrcamsparameterevent.h events/trade/asterrcamsparameterevent.cpp
+    events/trade/asterrisksettleproductstatusevent.h events/trade/asterrisksettleproductstatusevent.cpp
+    events/trade/asterruleparameterevent.h events/trade/asterruleparameterevent.cpp
+    events/trade/astersettlementconfirmevent.h events/trade/astersettlementconfirmevent.cpp
+    events/trade/astersettlementinfoevent.h events/trade/astersettlementinfoevent.cpp
+    events/trade/asterspbmparameterevent.h events/trade/asterspbmparameterevent.cpp
+    events/trade/asterspbmportfolioevent.h events/trade/asterspbmportfolioevent.cpp
+    events/trade/asterspmmcommoditymappingevent.h events/trade/asterspmmcommoditymappingevent.cpp
+    events/trade/astertraderofferevent.h events/trade/astertraderofferevent.cpp
+    events/trade/astertradingnoticeevent.h events/trade/astertradingnoticeevent.cpp
     events/account/asteraccountevent.h events/account/asteraccountevent.cpp
     events/account/asterpositionevent.h events/account/asterpositionevent.cpp
     events/account/asterpositiondetailevent.h events/account/asterpositiondetailevent.cpp
@@ -196,6 +247,8 @@ add_library(AsterEvent STATIC
     events/risk/asterrisklimitevent.h events/risk/asterrisklimitevent.cpp)
 target_include_directories(AsterEvent PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(AsterEvent PRIVATE
+    AsterInvestor AsterSettlementConfirm AsterSettlementInfo
+    AsterLoginResponse AsterCtpFields AsterOrderRequest AsterOrderAction AsterOrderActionReport
     AsterError AsterTick AsterPriceLevel AsterBar AsterInterval AsterDateTime AsterTimeZone AsterTime AsterDate
     AsterInstrument AsterProduct AsterExchange AsterTradingCalendar AsterTradingDay AsterTradingHours AsterTimeRange AsterDateTimeRange
     AsterOrder AsterTrade AsterAccount AsterPosition AsterPositionDetail)
@@ -223,9 +276,16 @@ endif()
 
 # 交易接入的请求及结果模型不依赖 CTP SDK。
 foreach(model IN ITEMS AsterCtpFields AsterFrontInfo AsterUserSystemInfo AsterLoginRequest
+        AsterLoginResponse AsterSettlementInfo AsterSettlementConfirm AsterOrderActionReport
         AsterExecOrderRequest AsterExecOrderAction AsterQuoteRequest AsterQuoteAction AsterBatchOrderAction
         AsterOptionSelfCloseRequest AsterOptionSelfCloseAction AsterCombinationRequest AsterOptionCostQuery
-        AsterBankTransferRequest AsterBankBalanceRequest AsterInstrumentQuery)
+        AsterBankTransferRequest AsterBankBalanceRequest AsterInstrumentQuery
+        AsterExecOrder AsterQuote AsterOptionSelfClose AsterCombinationAction
+        AsterTradingCode AsterMarginRateAdjustment AsterOrderFeeRate AsterExchangeRate AsterInvestUnit
+        AsterBrokerTradingParams AsterCombinedPositionDetail AsterInvestorProductGroupMargin AsterBankTransfer
+        AsterSpbmParameter AsterSpbmMarginDetail AsterSpmmCommodityMargin AsterSpmmGroupMargin
+        AsterRcamsParameter AsterRcamsCombinationPosition AsterRcamsProductMargin
+        AsterRuleParameter AsterRuleProductMargin)
     string(TOLOWER "${model}" source)
     add_library(${model} OBJECT ${source}.h ${source}.cpp)
     if(MSVC)
@@ -235,6 +295,32 @@ endforeach()
 target_link_libraries(AsterFrontInfo PRIVATE AsterCtpAddress)
 target_link_libraries(AsterUserSystemInfo PRIVATE AsterCtpFields AsterTime)
 target_link_libraries(AsterLoginRequest PRIVATE AsterCtpFields AsterDate)
+target_link_libraries(AsterLoginResponse PRIVATE AsterCtpFields AsterDate AsterTime)
+target_link_libraries(AsterSettlementInfo PRIVATE AsterCtpFields AsterDate)
+target_link_libraries(AsterSettlementConfirm PRIVATE AsterCtpFields AsterDate AsterTime)
+target_link_libraries(AsterOrderActionReport PRIVATE AsterOrderAction AsterDate AsterTime)
+target_link_libraries(AsterExecOrder PRIVATE AsterExecOrderRequest AsterDate AsterTime AsterCtpFields)
+target_link_libraries(AsterQuote PRIVATE AsterQuoteRequest AsterDate AsterTime AsterCtpFields)
+target_link_libraries(AsterOptionSelfClose PRIVATE AsterOptionSelfCloseRequest AsterDate AsterTime AsterCtpFields)
+target_link_libraries(AsterCombinationAction PRIVATE AsterCombinationRequest AsterDate AsterCtpFields)
+target_link_libraries(AsterTradingCode PRIVATE AsterCtpFields)
+target_link_libraries(AsterMarginRateAdjustment PRIVATE AsterCtpFields)
+target_link_libraries(AsterOrderFeeRate PRIVATE AsterCtpFields)
+target_link_libraries(AsterExchangeRate PRIVATE AsterCtpFields)
+target_link_libraries(AsterInvestUnit PRIVATE AsterCtpFields)
+target_link_libraries(AsterBrokerTradingParams PRIVATE AsterCtpFields)
+target_link_libraries(AsterCombinedPositionDetail PRIVATE AsterDate AsterCtpFields)
+target_link_libraries(AsterInvestorProductGroupMargin PRIVATE AsterDate AsterCtpFields)
+target_link_libraries(AsterBankTransfer PRIVATE AsterDate AsterTime AsterError AsterCtpFields)
+target_link_libraries(AsterSpbmParameter PRIVATE AsterDate AsterCtpFields)
+target_link_libraries(AsterSpbmMarginDetail PRIVATE AsterCtpFields)
+target_link_libraries(AsterSpmmCommodityMargin PRIVATE AsterCtpFields)
+target_link_libraries(AsterSpmmGroupMargin PRIVATE AsterCtpFields)
+target_link_libraries(AsterRcamsParameter PRIVATE AsterDate AsterCtpFields)
+target_link_libraries(AsterRcamsCombinationPosition PRIVATE AsterCtpFields)
+target_link_libraries(AsterRcamsProductMargin PRIVATE AsterCtpFields)
+target_link_libraries(AsterRuleParameter PRIVATE AsterDate AsterCtpFields)
+target_link_libraries(AsterRuleProductMargin PRIVATE AsterCtpFields)
 target_link_libraries(AsterExecOrderRequest PRIVATE AsterCtpFields)
 target_link_libraries(AsterExecOrderAction PRIVATE AsterCtpFields)
 target_link_libraries(AsterQuoteRequest PRIVATE AsterCtpFields)
@@ -271,8 +357,10 @@ if(MSVC)
     target_compile_options(AsterMdApi PRIVATE /W4 /utf-8 /permissive- /wd4828 /external:W0)
 endif()
 
-add_library(AsterTdApi OBJECT astertdapi.h astertdapi.cpp)
+add_library(AsterTdApi OBJECT events/trade/astertdevent.h astertdrecords.h astertdapi.h astertdapi.cpp)
 target_link_libraries(AsterTdApi PUBLIC CTP::thosttraderapi_se PRIVATE
+    AsterEventEngine AsterDateTime AsterTimeZone AsterInvestor AsterAccount AsterPosition AsterPositionDetail AsterOrder AsterTrade
+    AsterLoginResponse AsterSettlementInfo AsterSettlementConfirm AsterOrderActionReport
     AsterTdConfig AsterCtpConfig AsterCtpAddress AsterFensUserInfo AsterFrontInfo AsterInstrumentQuery
     AsterOrderRequest AsterOrderAction AsterDate AsterTime AsterError
     AsterCtpFields AsterUserSystemInfo AsterExecOrderRequest AsterExecOrderAction
@@ -280,7 +368,7 @@ target_link_libraries(AsterTdApi PUBLIC CTP::thosttraderapi_se PRIVATE
     AsterOptionSelfCloseAction AsterCombinationRequest AsterOptionCostQuery
     AsterBankTransferRequest AsterBankBalanceRequest)
 if(MSVC)
-    target_compile_options(AsterTdApi PRIVATE /W4 /utf-8 /permissive- /wd4828 /external:W0)
+    target_compile_options(AsterTdApi PRIVATE /bigobj /W4 /utf-8 /permissive- /wd4828 /external:W0)
 endif()
 
 if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp")
@@ -294,9 +382,17 @@ target_include_directories(AsterServer PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 
 
 target_link_libraries(AsterServer PRIVATE
+    AsterExecOrder AsterQuote AsterOptionSelfClose AsterCombinationAction
+    AsterTradingCode AsterMarginRateAdjustment AsterOrderFeeRate AsterExchangeRate AsterInvestUnit
+    AsterBrokerTradingParams AsterCombinedPositionDetail AsterInvestorProductGroupMargin AsterBankTransfer
+    AsterSpbmParameter AsterSpbmMarginDetail AsterSpmmCommodityMargin AsterSpmmGroupMargin
+    AsterRcamsParameter AsterRcamsCombinationPosition AsterRcamsProductMargin
+    AsterRuleParameter AsterRuleProductMargin
     AsterDateTimeRange
     AsterMarginRate AsterCommissionRate AsterOrderRequest AsterOrderAction AsterInvestor AsterTradingBook AsterBarBuilder AsterBarBuilderGroup
-    AsterEventEngine AsterMdConfig AsterCtpConfig AsterFensUserInfo AsterCtpAddress AsterMulticastInstrument AsterMdApi AsterTdApi AsterTdConfig AsterCtpFields AsterFrontInfo AsterUserSystemInfo AsterLoginRequest AsterExecOrderRequest AsterExecOrderAction AsterQuoteRequest AsterQuoteAction AsterBatchOrderAction AsterOptionSelfCloseRequest AsterOptionSelfCloseAction AsterCombinationRequest AsterOptionCostQuery AsterBankTransferRequest AsterBankBalanceRequest AsterInstrumentQuery AsterMarketEngine AsterError AsterAccount AsterPositionDetail AsterPosition AsterTrade AsterOrder AsterBar AsterInterval AsterTick AsterPriceLevel AsterMarket AsterInstrument AsterProduct AsterExchange AsterDate AsterTime AsterTimeRange AsterTradingHours AsterTradingDay AsterTradingCalendar AsterTimeZone AsterDateTime AsterDependency::drogon CTP::thostmduserapi_se CTP::thosttraderapi_se)
+    AsterEventEngine AsterMdConfig AsterCtpConfig AsterFensUserInfo AsterCtpAddress AsterMulticastInstrument AsterMdApi AsterTdApi AsterTdConfig AsterCtpFields AsterFrontInfo AsterUserSystemInfo AsterLoginRequest
+    AsterLoginResponse AsterSettlementInfo AsterSettlementConfirm AsterOrderActionReport
+    AsterExecOrderRequest AsterExecOrderAction AsterQuoteRequest AsterQuoteAction AsterBatchOrderAction AsterOptionSelfCloseRequest AsterOptionSelfCloseAction AsterCombinationRequest AsterOptionCostQuery AsterBankTransferRequest AsterBankBalanceRequest AsterInstrumentQuery AsterMarketEngine AsterError AsterAccount AsterPositionDetail AsterPosition AsterTrade AsterOrder AsterBar AsterInterval AsterTick AsterPriceLevel AsterMarket AsterInstrument AsterProduct AsterExchange AsterDate AsterTime AsterTimeRange AsterTradingHours AsterTradingDay AsterTradingCalendar AsterTimeZone AsterDateTime AsterDependency::drogon CTP::thostmduserapi_se CTP::thosttraderapi_se)
 
 add_custom_command(TARGET AsterServer POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different

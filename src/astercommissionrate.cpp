@@ -17,6 +17,9 @@ AsterCommissionRate::AsterCommissionRate()
     , m_closeRatioByVolume(std::numeric_limits<double>::quiet_NaN())
     , m_closeTodayRatioByMoney(std::numeric_limits<double>::quiet_NaN())
     , m_closeTodayRatioByVolume(std::numeric_limits<double>::quiet_NaN())
+    , m_nativeInstrumentCode()
+    , m_strikeRatioByMoney(std::numeric_limits<double>::quiet_NaN())
+    , m_strikeRatioByVolume(std::numeric_limits<double>::quiet_NaN())
 {
 }
 
@@ -150,9 +153,46 @@ void AsterCommissionRate::setCloseTodayRatioByVolume(double closeTodayRatioByVol
     m_closeTodayRatioByVolume = closeTodayRatioByVolume;
 }
 
+const std::string& AsterCommissionRate::nativeInstrumentCode() const noexcept
+{
+    return m_nativeInstrumentCode;
+}
+
+void AsterCommissionRate::setNativeInstrumentCode(const std::string& nativeInstrumentCode)
+{
+    m_nativeInstrumentCode = nativeInstrumentCode;
+}
+
+double AsterCommissionRate::strikeRatioByMoney() const noexcept
+{
+    return m_strikeRatioByMoney;
+}
+
+void AsterCommissionRate::setStrikeRatioByMoney(double strikeRatioByMoney) noexcept
+{
+    m_strikeRatioByMoney = strikeRatioByMoney;
+}
+
+double AsterCommissionRate::strikeRatioByVolume() const noexcept
+{
+    return m_strikeRatioByVolume;
+}
+
+void AsterCommissionRate::setStrikeRatioByVolume(double strikeRatioByVolume) noexcept
+{
+    m_strikeRatioByVolume = strikeRatioByVolume;
+}
+
 bool AsterCommissionRate::isValid() const noexcept
 {
-    if (!isValidCode(m_brokerId) || !isValidCode(m_instrumentCode) ||
+    if ((!m_nativeInstrumentCode.empty() && !isValidCode(m_nativeInstrumentCode)) ||
+        (!std::isnan(m_strikeRatioByMoney) && !isValidRate(m_strikeRatioByMoney)) ||
+        (!std::isnan(m_strikeRatioByVolume) && !isValidRate(m_strikeRatioByVolume)))
+    {
+        return false;
+    }
+    if (!isValidCode(m_brokerId) || (m_instrumentCode.empty() && m_nativeInstrumentCode.empty()) ||
+        (!m_instrumentCode.empty() && !isValidCode(m_instrumentCode)) ||
         (!m_exchangeCode.empty() && !isValidCode(m_exchangeCode)) ||
         (!m_investUnitId.empty() && !isValidCode(m_investUnitId)) ||
         m_investorRange <= Aster::InvestorRange::Unknown || m_investorRange > Aster::InvestorRange::Single ||
@@ -173,7 +213,10 @@ bool AsterCommissionRate::isEmpty() const noexcept
            m_businessType == Aster::BusinessType::Unknown && std::isnan(m_openRatioByMoney) &&
            std::isnan(m_openRatioByVolume) && std::isnan(m_closeRatioByMoney) &&
            std::isnan(m_closeRatioByVolume) && std::isnan(m_closeTodayRatioByMoney) &&
-           std::isnan(m_closeTodayRatioByVolume);
+           std::isnan(m_closeTodayRatioByVolume) &&
+           m_nativeInstrumentCode.empty() &&
+           std::isnan(m_strikeRatioByMoney) &&
+           std::isnan(m_strikeRatioByVolume);
 }
 
 void AsterCommissionRate::clear()

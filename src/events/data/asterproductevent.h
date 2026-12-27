@@ -2,60 +2,127 @@
 
 #include <string_view>
 
+#include "astererror.h"
 #include "asterevent.h"
 #include "asterproduct.h"
+#include "astertdrecords.h"
 
 /**
- * @brief 品种资料已更新。
+ * @brief 品种的业务更新和柜台查询结果。先按 kind() 分流，查询末条允许没有记录。
  */
 class AsterProductEvent : public AsterEvent
 {
 public:
+    enum class Kind
+    {
+        Update, ///< 业务状态更新。
+        Query ///< 柜台查询。
+    };
+
+public:
     /**
-     * @brief 保存事件发生时的数据快照。
+     * @brief 保存品种状态更新快照。
      *
-     * @param product 品种资料。
+     * @param product 品种快照。
      */
     explicit AsterProductEvent(const AsterProduct& product);
+
+    /**
+     * @brief 保存一条查询响应，空指针只表示没有记录，仍保留错误和末条标志。
+     *
+     * @param record 仅在构造期间借用，非空时复制记录。
+     * @param error 本次响应错误。
+     * @param requestId 当前会话的柜台请求编号。
+     * @param isLast 是否为本次响应末条。
+     */
+    AsterProductEvent(const AsterTd::Product* record, const AsterError& error, int requestId, bool isLast);
     ~AsterProductEvent() override = default;
 
 public:
     /**
-     * @brief 获取品种资料。
+     * @brief 获取数据来源类型。
      *
-     * @return 品种资料。
+     * @return 数据来源类型。
+     */
+    Kind kind() const noexcept;
+
+    /**
+     * @brief 获取品种快照。
+     *
+     * @return 用于本地资料更新，查询时请读取 queryRecord()。
      */
     const AsterProduct& product() const noexcept;
+
+    /**
+     * @brief 获取柜台查询原始快照。
+     *
+     * @return 仅当 kind() 为 Query 且 hasRecord() 为真时有效，按值保存，不补造本地资料。
+     */
+    const AsterTd::Product& queryRecord() const noexcept;
+
+    /**
+     * @brief 获取记录存在标志。
+     *
+     * @return 柜台提供记录时为真，即使记录字段全为零。
+     */
+    bool hasRecord() const noexcept;
+
+    /**
+     * @brief 获取响应错误。
+     *
+     * @return 由事件持有的响应错误只读引用。
+     */
+    const AsterError& error() const noexcept;
+
+    /**
+     * @brief 获取柜台请求编号。
+     *
+     * @return 柜台请求编号。
+     */
+    int requestId() const noexcept;
+
+    /**
+     * @brief 获取末条标志。
+     *
+     * @return 仅查询响应使用，空记录也可能是末条。
+     */
+    bool isLast() const noexcept;
 
 public:
     /**
      * @brief 获取事件名称。
      *
-     * @return "AsterProductEvent"。
+     * @return AsterProductEvent。
      */
     std::string_view name() const noexcept override;
 
     /**
-     * @brief 获取发布引擎名称。
+     * @brief 获取事件来源。
      *
-     * @return "AsterDataEngine"。
+     * @return 实际发布接口或引擎的名称。
      */
     std::string_view source() const noexcept override;
 
     /**
      * @brief 获取事件说明。
      *
-     * @return "品种资料已更新"。
+     * @return 当前事件的业务含义。
      */
     std::string_view description() const noexcept override;
 
     /**
      * @brief 获取事件类别。
      *
-     * @return AsterEvent::Category::Data。
+     * @return 所属业务类别。
      */
-    AsterEvent::Category category() const noexcept override;
+    Category category() const noexcept override;
 
 private:
-    AsterProduct m_product; ///< 品种资料。
+    Kind m_kind; ///< 数据来源类型。
+    AsterProduct m_product; ///< 品种快照。
+    AsterTd::Product m_queryRecord; ///< 柜台查询原始快照。
+    bool m_hasRecord; ///< 记录存在标志。
+    AsterError m_error; ///< 响应错误。
+    int m_requestId; ///< 柜台请求编号。
+    bool m_isLast; ///< 末条标志。
 };

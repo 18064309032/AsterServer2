@@ -27,6 +27,7 @@ AsterQuoteRequest::AsterQuoteRequest()
     , m_replaceSysId()
     , m_timeCondition(Aster::TimeCondition::GFD)
     , m_memo()
+    , m_sessionRequestSequence(0)
 {
 }
 
@@ -265,8 +266,22 @@ void AsterQuoteRequest::setMemo(const std::string& memo)
     m_memo = memo;
 }
 
+int AsterQuoteRequest::sessionRequestSequence() const noexcept
+{
+    return m_sessionRequestSequence;
+}
+
+void AsterQuoteRequest::setSessionRequestSequence(int sessionRequestSequence) noexcept
+{
+    m_sessionRequestSequence = sessionRequestSequence;
+}
+
 bool AsterQuoteRequest::isValid() const noexcept
 {
+    if (m_sessionRequestSequence < 0)
+    {
+        return false;
+    }
     if (!m_quoteRef.empty() && !Aster::isValidCtpCode(m_quoteRef, 12))
     {
         return false;
@@ -378,7 +393,8 @@ bool AsterQuoteRequest::isEmpty() const noexcept
            m_bidHedgeFlag == Aster::HedgeFlag::Unknown && m_askOrderRef.empty() && m_bidOrderRef.empty() &&
            m_forQuoteSysId.empty() && m_exchangeCode.empty() && m_investUnitId.empty() && m_clientId.empty() &&
            m_macAddress.empty() && m_nativeInstrumentCode.empty() && m_ipAddress.empty() && m_replaceSysId.empty() &&
-           m_timeCondition == Aster::TimeCondition::GFD && m_memo.empty();
+           m_timeCondition == Aster::TimeCondition::GFD && m_memo.empty() &&
+           m_sessionRequestSequence == 0;
 }
 
 void AsterQuoteRequest::clear()

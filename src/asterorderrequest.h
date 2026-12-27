@@ -1,12 +1,14 @@
 #pragma once
 
+#include <array>
+#include <cstddef>
 #include <string>
 
 #include "asterdate.h"
 #include "astertypedef.h"
 
 /**
- * @brief 普通期货单腿报单请求，使用 CTP 原生合约编码。
+ * @brief 单腿及组合报单请求，使用 CTP 原生合约编码。
  */
 class AsterOrderRequest
 {
@@ -144,14 +146,14 @@ public:
     void setDirection(Aster::Direction direction) noexcept;
 
     /**
-     * @brief 获取开平标志。
+     * @brief 获取第一腿的开平标志。
      *
      * @return 开平标志。
      */
     Aster::OffsetFlag offsetFlag() const noexcept;
 
     /**
-     * @brief 设置开平标志。
+     * @brief 设置第一腿的开平标志。
      *
      * @param offsetFlag 开平标志。
      */
@@ -170,6 +172,33 @@ public:
      * @param hedgeFlag 投机套保标志。
      */
     void setHedgeFlag(Aster::HedgeFlag hedgeFlag) noexcept;
+
+    /**
+     * @brief 按腿读取开平标志，单腿接口读写第零腿。
+     *
+     * @param index 从零开始的腿序号，超出五个位置时抛出 std::out_of_range。
+     *
+     * @return 指定腿的开平标志，未填写时为 Unknown。
+     */
+    Aster::OffsetFlag legOffsetFlag(std::size_t index) const;
+
+    /**
+     * @brief 按腿读取投保标志，单腿接口读写第零腿。
+     *
+     * @param index 从零开始的腿序号，超出五个位置时抛出 std::out_of_range。
+     *
+     * @return 指定腿的投保标志，未填写时为 Unknown。
+     */
+    Aster::HedgeFlag legHedgeFlag(std::size_t index) const;
+
+    /**
+     * @brief 同时写入一腿的开平和投保标志。各腿从首腿开始连续填写。
+     *
+     * @param index 从零开始的腿序号，越界时抛出 std::out_of_range 且不修改对象。
+     * @param offsetFlag 开平标志。
+     * @param hedgeFlag 投保标志。两个标志均为 Unknown 时清空该腿。
+     */
+    void setLegFlags(std::size_t index, Aster::OffsetFlag offsetFlag, Aster::HedgeFlag hedgeFlag);
 
     /**
      * @brief 获取报单价格条件。
@@ -410,7 +439,7 @@ public:
     void setSessionRequestSequence(int sessionRequestSequence) noexcept;
 
     /**
-     * @brief 检查报单引用、单腿交易条件和量价，不校验交易所支持范围、价格档位或可用资金。
+     * @brief 检查报单引用、各腿交易条件和量价，不校验交易所支持范围、价格档位或可用资金。
      *
      * @return 字段满足上述条件时为真。
      */
@@ -506,8 +535,8 @@ private:
     std::string m_businessUnit;                        ///< 业务单元
 
     Aster::Direction m_direction;                      ///< 买卖方向
-    Aster::OffsetFlag m_offsetFlag;                    ///< 开平标志
-    Aster::HedgeFlag m_hedgeFlag;                      ///< 投机套保标志
+    std::array<Aster::OffsetFlag, 5> m_offsetFlags; ///< 各腿开平标志，首腿兼容单腿接口。
+    std::array<Aster::HedgeFlag, 5> m_hedgeFlags; ///< 各腿投保标志，首腿兼容单腿接口。
     Aster::OrderPriceType m_priceType;                 ///< 报单价格条件
     double m_limitPrice;                               ///< 委托价格
     int m_originalVolume;                              ///< 原始委托数量

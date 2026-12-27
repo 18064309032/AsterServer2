@@ -16,6 +16,7 @@ AsterQuoteAction::AsterQuoteAction()
     , m_nativeInstrumentCode()
     , m_ipAddress()
     , m_memo()
+    , m_sessionRequestSequence(0)
 {
 }
 
@@ -160,8 +161,22 @@ void AsterQuoteAction::setMemo(const std::string& memo)
     m_memo = memo;
 }
 
+int AsterQuoteAction::sessionRequestSequence() const noexcept
+{
+    return m_sessionRequestSequence;
+}
+
+void AsterQuoteAction::setSessionRequestSequence(int sessionRequestSequence) noexcept
+{
+    m_sessionRequestSequence = sessionRequestSequence;
+}
+
 bool AsterQuoteAction::isValid() const noexcept
 {
+    if (m_sessionRequestSequence < 0)
+    {
+        return false;
+    }
     if (m_quoteActionRef < 0)
     {
         return false;
@@ -227,7 +242,8 @@ bool AsterQuoteAction::isEmpty() const noexcept
            m_frontId == 0 && m_sessionId == 0 && m_exchangeCode.empty() && m_quoteSysId.empty() &&
            m_actionFlag == Aster::ActionFlag::Delete && m_investUnitId.empty() &&
            m_clientId.empty() && m_macAddress.empty() && m_nativeInstrumentCode.empty() && m_ipAddress.empty() &&
-           m_memo.empty();
+           m_memo.empty() &&
+           m_sessionRequestSequence == 0;
 }
 
 bool AsterQuoteAction::hasSessionTarget() const noexcept

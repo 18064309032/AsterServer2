@@ -185,6 +185,20 @@ public:
     void setRelative(bool relative) noexcept;
 
     /**
+     * @brief 获取柜台原生合约代码。
+     *
+     * @return 由对象持有的只读引用。
+     */
+    const std::string& nativeInstrumentCode() const noexcept;
+
+    /**
+     * @brief 设置柜台原生合约代码。
+     *
+     * @param nativeInstrumentCode 柜台原生合约代码，按值复制。
+     */
+    void setNativeInstrumentCode(const std::string& nativeInstrumentCode);
+
+    /**
      * @brief 要求四项费率均有限，相对调整可为负，绝对费率非负。全体范围可省略投资者编号。
      *
      * @return 字段满足上述条件时为真。
@@ -239,4 +253,6 @@ private:
     double m_shortMarginRatioByVolume;                 ///< 空头每手保证金
 
     bool m_relative;                                   ///< 相对交易所收取标志
+
+    std::string m_nativeInstrumentCode; ///< 柜台原生合约代码。
 };

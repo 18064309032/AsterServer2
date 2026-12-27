@@ -15,6 +15,27 @@ int main()
     const AsterTimeZone shanghai("Asia/Shanghai");
     const AsterTimeZone utc(AsterTimeZone::UTC);
     const AsterExchange exchange("SHFE", "上海期货交易所", shanghai);
+    {
+        AsterExchange extra = exchange;
+        const AsterExchange raw("SHFE", "上海期货交易所", AsterExchange::Property::Normal);
+        extra.setProperty(AsterExchange::Property::Normal);
+        if (!extra.isValid() ||
+            extra.property() != AsterExchange::Property::Normal ||
+            extra == exchange ||
+            !raw.hasValidDefinition() ||
+            raw.isValid() ||
+            raw.property() != AsterExchange::Property::Normal)
+        {
+            std::cerr << "AsterExchange 扩展资料读取或校验失败\n";
+            return 1;
+        }
+        extra.setProperty(static_cast<AsterExchange::Property>(99));
+        if (extra.isValid())
+        {
+            std::cerr << "AsterExchange 未拒绝无效扩展资料\n";
+            return 1;
+        }
+    }
     if (!exchange.isValid() || exchange.code() != "SHFE" || exchange.name() != "上海期货交易所" ||
         exchange.timeZone() != shanghai)
     {

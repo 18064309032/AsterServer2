@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+#include <cstddef>
 #include <string>
 
 #include "asterdate.h"
@@ -7,7 +9,7 @@
 #include "astertypedef.h"
 
 /**
- * @brief 普通期货单腿委托的状态快照，按值保存交易回报，不执行报单或撤单操作。
+ * @brief 单腿及组合委托的状态快照，按值保存交易回报，不执行报单或撤单操作。
  * 编号保留原始格式，缺失的价格使用 NaN，零数量不代表回报已完成。
  */
 class AsterOrder
@@ -164,6 +166,20 @@ public:
     void setInstrumentCode(const std::string& instrumentCode);
 
     /**
+     * @brief 获取原生合约编码。
+     *
+     * @return 对象持有的原生编码引用，未提供时为空。
+     */
+    const std::string& nativeInstrumentCode() const noexcept;
+
+    /**
+     * @brief 设置原生合约编码。
+     *
+     * @param nativeInstrumentCode 柜台返回的合约编码，允许为空，不改变标准编码。
+     */
+    void setNativeInstrumentCode(const std::string& nativeInstrumentCode);
+
+    /**
      * @brief 获取报单引用。
      *
      * @return 本委托持有的只读字符串引用。
@@ -262,14 +278,14 @@ public:
     void setDirection(Aster::Direction direction) noexcept;
 
     /**
-     * @brief 获取开平标志。
+     * @brief 获取第一腿的开平标志。
      *
      * @return 开平标志。
      */
     Aster::OffsetFlag offsetFlag() const noexcept;
 
     /**
-     * @brief 设置开平标志。
+     * @brief 设置第一腿的开平标志。
      *
      * @param offsetFlag 开平标志。
      */
@@ -288,6 +304,33 @@ public:
      * @param hedgeFlag 投机套保标志。
      */
     void setHedgeFlag(Aster::HedgeFlag hedgeFlag) noexcept;
+
+    /**
+     * @brief 按腿读取开平标志，单腿接口读写第零腿。
+     *
+     * @param index 从零开始的腿序号，超出五个位置时抛出 std::out_of_range。
+     *
+     * @return 指定腿的开平标志，未填写时为 Unknown。
+     */
+    Aster::OffsetFlag legOffsetFlag(std::size_t index) const;
+
+    /**
+     * @brief 按腿读取投保标志，单腿接口读写第零腿。
+     *
+     * @param index 从零开始的腿序号，超出五个位置时抛出 std::out_of_range。
+     *
+     * @return 指定腿的投保标志，未填写时为 Unknown。
+     */
+    Aster::HedgeFlag legHedgeFlag(std::size_t index) const;
+
+    /**
+     * @brief 同时写入一腿的开平和投保标志。各腿从首腿开始连续填写。
+     *
+     * @param index 从零开始的腿序号，越界时抛出 std::out_of_range 且不修改对象。
+     * @param offsetFlag 开平标志。
+     * @param hedgeFlag 投保标志。两个标志均为 Unknown 时清空该腿。
+     */
+    void setLegFlags(std::size_t index, Aster::OffsetFlag offsetFlag, Aster::HedgeFlag hedgeFlag);
 
     /**
      * @brief 获取报单价格条件。
@@ -556,18 +599,74 @@ public:
     void setType(Type type) noexcept;
 
     /**
-     * @brief 获取回报序号。
+     * @brief 获取回报序号（SequenceNo）。
      *
-     * @return 回报序号。
+     * @return 回报序号（SequenceNo）。
      */
     int sequence() const noexcept;
 
     /**
-     * @brief 设置回报序号。
+     * @brief 设置回报序号（SequenceNo）。
      *
-     * @param sequence 回报序号。
+     * @param sequence 回报序号（SequenceNo）。
      */
     void setSequence(int sequence) noexcept;
+
+    /**
+     * @brief 获取经纪公司报单序号。
+     *
+     * @return 经纪公司报单序号，默认值为零。
+     */
+    int brokerOrderSequence() const noexcept;
+
+    /**
+     * @brief 设置经纪公司报单序号。
+     *
+     * @param brokerOrderSequence 非负的经纪公司报单序号。
+     */
+    void setBrokerOrderSequence(int brokerOrderSequence) noexcept;
+
+    /**
+     * @brief 获取结算编号。
+     *
+     * @return 结算编号，默认值为零。
+     */
+    int settlementId() const noexcept;
+
+    /**
+     * @brief 设置结算编号。
+     *
+     * @param settlementId 非负的结算编号。
+     */
+    void setSettlementId(int settlementId) noexcept;
+
+    /**
+     * @brief 获取会话请求序号。
+     *
+     * @return 会话请求序号，默认值为零。
+     */
+    int sessionRequestSequence() const noexcept;
+
+    /**
+     * @brief 设置会话请求序号。
+     *
+     * @param sessionRequestSequence 非负的会话请求序号。
+     */
+    void setSessionRequestSequence(int sessionRequestSequence) noexcept;
+
+    /**
+     * @brief 获取通知序号。
+     *
+     * @return 通知序号，默认值为零。
+     */
+    int notifySequence() const noexcept;
+
+    /**
+     * @brief 设置通知序号。
+     *
+     * @param notifySequence 非负的通知序号。
+     */
+    void setNotifySequence(int notifySequence) noexcept;
 
     /**
      * @brief 获取状态信息。
@@ -682,7 +781,231 @@ public:
     void setCancelTime(const AsterDateTime& cancelTime);
 
     /**
-     * @brief 检查单腿委托的身份、交易日、条件、数量及回报状态，不校验交易所业务规则。
+     * @brief 获取交易所合约代码。
+     *
+     * @return 由对象持有的只读引用。
+     */
+    const std::string& exchangeInstrumentCode() const noexcept;
+
+    /**
+     * @brief 设置交易所合约代码。
+     *
+     * @param exchangeInstrumentCode 交易所合约代码，按值复制。
+     */
+    void setExchangeInstrumentCode(const std::string& exchangeInstrumentCode);
+
+    /**
+     * @brief 获取客户代码。
+     *
+     * @return 由对象持有的只读引用。
+     */
+    const std::string& clientId() const noexcept;
+
+    /**
+     * @brief 设置客户代码。
+     *
+     * @param clientId 客户代码，按值复制。
+     */
+    void setClientId(const std::string& clientId);
+
+    /**
+     * @brief 获取业务单元。
+     *
+     * @return 由对象持有的只读引用。
+     */
+    const std::string& businessUnit() const noexcept;
+
+    /**
+     * @brief 设置业务单元。
+     *
+     * @param businessUnit 业务单元，按值复制。
+     */
+    void setBusinessUnit(const std::string& businessUnit);
+
+    /**
+     * @brief 获取会员代码。
+     *
+     * @return 由对象持有的只读引用。
+     */
+    const std::string& participantId() const noexcept;
+
+    /**
+     * @brief 设置会员代码。
+     *
+     * @param participantId 会员代码，按值复制。
+     */
+    void setParticipantId(const std::string& participantId);
+
+    /**
+     * @brief 获取结算会员代码。
+     *
+     * @return 由对象持有的只读引用。
+     */
+    const std::string& clearingParticipantId() const noexcept;
+
+    /**
+     * @brief 设置结算会员代码。
+     *
+     * @param clearingParticipantId 结算会员代码，按值复制。
+     */
+    void setClearingParticipantId(const std::string& clearingParticipantId);
+
+    /**
+     * @brief 获取交易员代码。
+     *
+     * @return 由对象持有的只读引用。
+     */
+    const std::string& traderId() const noexcept;
+
+    /**
+     * @brief 设置交易员代码。
+     *
+     * @param traderId 交易员代码，按值复制。
+     */
+    void setTraderId(const std::string& traderId);
+
+    /**
+     * @brief 获取币种。
+     *
+     * @return 由对象持有的只读引用。
+     */
+    const std::string& currency() const noexcept;
+
+    /**
+     * @brief 设置币种。
+     *
+     * @param currency 币种，按值复制。
+     */
+    void setCurrency(const std::string& currency);
+
+    /**
+     * @brief 获取关联报单系统编号。
+     *
+     * @return 由对象持有的只读引用。
+     */
+    const std::string& relativeOrderSysId() const noexcept;
+
+    /**
+     * @brief 设置关联报单系统编号。
+     *
+     * @param relativeOrderSysId 关联报单系统编号，按值复制。
+     */
+    void setRelativeOrderSysId(const std::string& relativeOrderSysId);
+
+    /**
+     * @brief 获取郑商所总成交量。
+     *
+     * @return 郑商所总成交量。
+     */
+    int zceTotalTradedVolume() const noexcept;
+
+    /**
+     * @brief 设置郑商所总成交量。
+     *
+     * @param zceTotalTradedVolume 郑商所总成交量。
+     */
+    void setZceTotalTradedVolume(int zceTotalTradedVolume) noexcept;
+
+    /**
+     * @brief 获取活跃交易员代码。
+     *
+     * @return 由对象持有的只读引用。
+     */
+    const std::string& activeTraderId() const noexcept;
+
+    /**
+     * @brief 设置活跃交易员代码。
+     *
+     * @param activeTraderId 活跃交易员代码，按值复制。
+     */
+    void setActiveTraderId(const std::string& activeTraderId);
+
+    /**
+     * @brief 获取活跃用户代码。
+     *
+     * @return 由对象持有的只读引用。
+     */
+    const std::string& activeUserId() const noexcept;
+
+    /**
+     * @brief 设置活跃用户代码。
+     *
+     * @param activeUserId 活跃用户代码，按值复制。
+     */
+    void setActiveUserId(const std::string& activeUserId);
+
+    /**
+     * @brief 获取营业部代码。
+     *
+     * @return 由对象持有的只读引用。
+     */
+    const std::string& branchId() const noexcept;
+
+    /**
+     * @brief 设置营业部代码。
+     *
+     * @param branchId 营业部代码，按值复制。
+     */
+    void setBranchId(const std::string& branchId);
+
+    /**
+     * @brief 获取用户端产品信息。
+     *
+     * @return 由对象持有的只读引用。
+     */
+    const std::string& userProductInfo() const noexcept;
+
+    /**
+     * @brief 设置用户端产品信息。
+     *
+     * @param userProductInfo 用户端产品信息，按值复制。
+     */
+    void setUserProductInfo(const std::string& userProductInfo);
+
+    /**
+     * @brief 获取安装编号。
+     *
+     * @return 安装编号。
+     */
+    int installId() const noexcept;
+
+    /**
+     * @brief 设置安装编号。
+     *
+     * @param installId 安装编号。
+     */
+    void setInstallId(int installId) noexcept;
+
+    /**
+     * @brief 获取网卡地址。
+     *
+     * @return 由对象持有的只读引用。
+     */
+    const std::string& macAddress() const noexcept;
+
+    /**
+     * @brief 设置网卡地址。
+     *
+     * @param macAddress 网卡地址，按值复制。
+     */
+    void setMacAddress(const std::string& macAddress);
+
+    /**
+     * @brief 获取网络地址。
+     *
+     * @return 由对象持有的只读引用。
+     */
+    const std::string& ipAddress() const noexcept;
+
+    /**
+     * @brief 设置网络地址。
+     *
+     * @param ipAddress 网络地址，按值复制。
+     */
+    void setIpAddress(const std::string& ipAddress);
+
+    /**
+     * @brief 检查委托的身份、交易日、条件、数量及回报状态，不校验交易所业务规则。
      *
      * @return 具备经纪公司、投资者、合约及报单标识，且已填状态和数量一致时为真。
      */
@@ -815,6 +1138,15 @@ private:
      */
     static bool hasText(const std::string& text) noexcept;
 
+    /**
+     * @brief 检查合约编码。
+     *
+     * @param code 标准或原生合约编码。
+     *
+     * @return 非空且不含 ASCII 空白和控制字符时为真。
+     */
+    static bool isValidCode(const std::string& code) noexcept;
+
 private:
     std::string m_brokerId;                                ///< 经纪公司代码
     std::string m_investorId;                              ///< 投资者代码
@@ -824,6 +1156,7 @@ private:
 
     std::string m_exchangeCode;                            ///< 交易所编码
     std::string m_instrumentCode;                          ///< 标准合约编码
+    std::string m_nativeInstrumentCode;                    ///< 原生合约编码
 
     std::string m_orderRef;                                ///< 报单引用
     std::string m_orderLocalId;                            ///< 本地报单编号
@@ -833,8 +1166,8 @@ private:
     int m_requestId;                                       ///< 请求编号
 
     Aster::Direction m_direction;                          ///< 买卖方向
-    Aster::OffsetFlag m_offsetFlag;                        ///< 开平标志
-    Aster::HedgeFlag m_hedgeFlag;                          ///< 投机套保标志
+    std::array<Aster::OffsetFlag, 5> m_offsetFlags; ///< 各腿开平标志，首腿兼容单腿接口。
+    std::array<Aster::HedgeFlag, 5> m_hedgeFlags; ///< 各腿投保标志，首腿兼容单腿接口。
 
     Aster::OrderPriceType m_priceType;                     ///< 报单价格条件
     double m_limitPrice;                                   ///< 委托价格
@@ -859,7 +1192,11 @@ private:
     SubmitStatus m_submitStatus;               ///< 报单提交状态
     Source m_source;                           ///< 报单来源
     Type m_type;                               ///< 报单类型
-    int m_sequence;                                        ///< 回报序号
+    int m_sequence;                                        ///< 回报序号（SequenceNo）
+    int m_brokerOrderSequence;                             ///< 经纪公司报单序号
+    int m_settlementId;                                    ///< 结算编号
+    int m_sessionRequestSequence;                          ///< 会话请求序号
+    int m_notifySequence;                                  ///< 通知序号
     std::string m_statusMessage;                           ///< 状态信息
     std::string m_memo;                                    ///< 报单回显字段
 
@@ -869,4 +1206,21 @@ private:
     AsterDateTime m_suspendTime;                           ///< 挂起时间
     AsterDateTime m_updateTime;                            ///< 最后修改时间
     AsterDateTime m_cancelTime;                            ///< 撤销时间
+
+    std::string m_exchangeInstrumentCode; ///< 交易所合约代码。
+    std::string m_clientId; ///< 客户代码。
+    std::string m_businessUnit; ///< 业务单元。
+    std::string m_participantId; ///< 会员代码。
+    std::string m_clearingParticipantId; ///< 结算会员代码。
+    std::string m_traderId; ///< 交易员代码。
+    std::string m_currency; ///< 币种。
+    std::string m_relativeOrderSysId; ///< 关联报单系统编号。
+    int m_zceTotalTradedVolume; ///< 郑商所总成交量。
+    std::string m_activeTraderId; ///< 活跃交易员代码。
+    std::string m_activeUserId; ///< 活跃用户代码。
+    std::string m_branchId; ///< 营业部代码。
+    std::string m_userProductInfo; ///< 用户端产品信息。
+    int m_installId; ///< 安装编号。
+    std::string m_macAddress; ///< 网卡地址。
+    std::string m_ipAddress; ///< 网络地址。
 };

@@ -11,6 +11,7 @@ AsterOrder::AsterOrder()
     , m_investUnitId()
     , m_exchangeCode()
     , m_instrumentCode()
+    , m_nativeInstrumentCode()
     , m_orderRef()
     , m_orderLocalId()
     , m_orderSysId()
@@ -18,8 +19,8 @@ AsterOrder::AsterOrder()
     , m_sessionId(0)
     , m_requestId(0)
     , m_direction(Aster::Direction::Unknown)
-    , m_offsetFlag(Aster::OffsetFlag::Unknown)
-    , m_hedgeFlag(Aster::HedgeFlag::Unknown)
+    , m_offsetFlags()
+    , m_hedgeFlags()
     , m_priceType(Aster::OrderPriceType::Unknown)
     , m_limitPrice(std::numeric_limits<double>::quiet_NaN())
     , m_timeCondition(Aster::TimeCondition::Unknown)
@@ -40,6 +41,10 @@ AsterOrder::AsterOrder()
     , m_source(AsterOrder::Source::Unknown)
     , m_type(AsterOrder::Type::Unknown)
     , m_sequence(0)
+    , m_brokerOrderSequence(0)
+    , m_settlementId(0)
+    , m_sessionRequestSequence(0)
+    , m_notifySequence(0)
     , m_statusMessage()
     , m_memo()
     , m_tradingDate()
@@ -48,6 +53,22 @@ AsterOrder::AsterOrder()
     , m_suspendTime()
     , m_updateTime()
     , m_cancelTime()
+    , m_exchangeInstrumentCode()
+    , m_clientId()
+    , m_businessUnit()
+    , m_participantId()
+    , m_clearingParticipantId()
+    , m_traderId()
+    , m_currency()
+    , m_relativeOrderSysId()
+    , m_zceTotalTradedVolume(0)
+    , m_activeTraderId()
+    , m_activeUserId()
+    , m_branchId()
+    , m_userProductInfo()
+    , m_installId(0)
+    , m_macAddress()
+    , m_ipAddress()
 {
 }
 
@@ -119,6 +140,16 @@ const std::string& AsterOrder::instrumentCode() const noexcept
 void AsterOrder::setInstrumentCode(const std::string& instrumentCode)
 {
     m_instrumentCode = instrumentCode;
+}
+
+const std::string& AsterOrder::nativeInstrumentCode() const noexcept
+{
+    return m_nativeInstrumentCode;
+}
+
+void AsterOrder::setNativeInstrumentCode(const std::string& nativeInstrumentCode)
+{
+    m_nativeInstrumentCode = nativeInstrumentCode;
 }
 
 const std::string& AsterOrder::orderRef() const noexcept
@@ -193,22 +224,38 @@ void AsterOrder::setDirection(Aster::Direction direction) noexcept
 
 Aster::OffsetFlag AsterOrder::offsetFlag() const noexcept
 {
-    return m_offsetFlag;
+    return m_offsetFlags.front();
 }
 
 void AsterOrder::setOffsetFlag(Aster::OffsetFlag offsetFlag) noexcept
 {
-    m_offsetFlag = offsetFlag;
+    m_offsetFlags.front() = offsetFlag;
 }
 
 Aster::HedgeFlag AsterOrder::hedgeFlag() const noexcept
 {
-    return m_hedgeFlag;
+    return m_hedgeFlags.front();
 }
 
 void AsterOrder::setHedgeFlag(Aster::HedgeFlag hedgeFlag) noexcept
 {
-    m_hedgeFlag = hedgeFlag;
+    m_hedgeFlags.front() = hedgeFlag;
+}
+
+Aster::OffsetFlag AsterOrder::legOffsetFlag(std::size_t index) const
+{
+    return m_offsetFlags.at(index);
+}
+
+Aster::HedgeFlag AsterOrder::legHedgeFlag(std::size_t index) const
+{
+    return m_hedgeFlags.at(index);
+}
+
+void AsterOrder::setLegFlags(std::size_t index, Aster::OffsetFlag offsetFlag, Aster::HedgeFlag hedgeFlag)
+{
+    m_offsetFlags.at(index) = offsetFlag;
+    m_hedgeFlags.at(index) = hedgeFlag;
 }
 
 Aster::OrderPriceType AsterOrder::priceType() const noexcept
@@ -411,6 +458,46 @@ void AsterOrder::setSequence(int sequence) noexcept
     m_sequence = sequence;
 }
 
+int AsterOrder::brokerOrderSequence() const noexcept
+{
+    return m_brokerOrderSequence;
+}
+
+void AsterOrder::setBrokerOrderSequence(int brokerOrderSequence) noexcept
+{
+    m_brokerOrderSequence = brokerOrderSequence;
+}
+
+int AsterOrder::settlementId() const noexcept
+{
+    return m_settlementId;
+}
+
+void AsterOrder::setSettlementId(int settlementId) noexcept
+{
+    m_settlementId = settlementId;
+}
+
+int AsterOrder::sessionRequestSequence() const noexcept
+{
+    return m_sessionRequestSequence;
+}
+
+void AsterOrder::setSessionRequestSequence(int sessionRequestSequence) noexcept
+{
+    m_sessionRequestSequence = sessionRequestSequence;
+}
+
+int AsterOrder::notifySequence() const noexcept
+{
+    return m_notifySequence;
+}
+
+void AsterOrder::setNotifySequence(int notifySequence) noexcept
+{
+    m_notifySequence = notifySequence;
+}
+
 const std::string& AsterOrder::statusMessage() const noexcept
 {
     return m_statusMessage;
@@ -491,23 +578,197 @@ void AsterOrder::setCancelTime(const AsterDateTime& cancelTime)
     m_cancelTime = cancelTime;
 }
 
+const std::string& AsterOrder::exchangeInstrumentCode() const noexcept
+{
+    return m_exchangeInstrumentCode;
+}
+
+void AsterOrder::setExchangeInstrumentCode(const std::string& exchangeInstrumentCode)
+{
+    m_exchangeInstrumentCode = exchangeInstrumentCode;
+}
+
+const std::string& AsterOrder::clientId() const noexcept
+{
+    return m_clientId;
+}
+
+void AsterOrder::setClientId(const std::string& clientId)
+{
+    m_clientId = clientId;
+}
+
+const std::string& AsterOrder::businessUnit() const noexcept
+{
+    return m_businessUnit;
+}
+
+void AsterOrder::setBusinessUnit(const std::string& businessUnit)
+{
+    m_businessUnit = businessUnit;
+}
+
+const std::string& AsterOrder::participantId() const noexcept
+{
+    return m_participantId;
+}
+
+void AsterOrder::setParticipantId(const std::string& participantId)
+{
+    m_participantId = participantId;
+}
+
+const std::string& AsterOrder::clearingParticipantId() const noexcept
+{
+    return m_clearingParticipantId;
+}
+
+void AsterOrder::setClearingParticipantId(const std::string& clearingParticipantId)
+{
+    m_clearingParticipantId = clearingParticipantId;
+}
+
+const std::string& AsterOrder::traderId() const noexcept
+{
+    return m_traderId;
+}
+
+void AsterOrder::setTraderId(const std::string& traderId)
+{
+    m_traderId = traderId;
+}
+
+const std::string& AsterOrder::currency() const noexcept
+{
+    return m_currency;
+}
+
+void AsterOrder::setCurrency(const std::string& currency)
+{
+    m_currency = currency;
+}
+
+const std::string& AsterOrder::relativeOrderSysId() const noexcept
+{
+    return m_relativeOrderSysId;
+}
+
+void AsterOrder::setRelativeOrderSysId(const std::string& relativeOrderSysId)
+{
+    m_relativeOrderSysId = relativeOrderSysId;
+}
+
+int AsterOrder::zceTotalTradedVolume() const noexcept
+{
+    return m_zceTotalTradedVolume;
+}
+
+void AsterOrder::setZceTotalTradedVolume(int zceTotalTradedVolume) noexcept
+{
+    m_zceTotalTradedVolume = zceTotalTradedVolume;
+}
+
+const std::string& AsterOrder::activeTraderId() const noexcept
+{
+    return m_activeTraderId;
+}
+
+void AsterOrder::setActiveTraderId(const std::string& activeTraderId)
+{
+    m_activeTraderId = activeTraderId;
+}
+
+const std::string& AsterOrder::activeUserId() const noexcept
+{
+    return m_activeUserId;
+}
+
+void AsterOrder::setActiveUserId(const std::string& activeUserId)
+{
+    m_activeUserId = activeUserId;
+}
+
+const std::string& AsterOrder::branchId() const noexcept
+{
+    return m_branchId;
+}
+
+void AsterOrder::setBranchId(const std::string& branchId)
+{
+    m_branchId = branchId;
+}
+
+const std::string& AsterOrder::userProductInfo() const noexcept
+{
+    return m_userProductInfo;
+}
+
+void AsterOrder::setUserProductInfo(const std::string& userProductInfo)
+{
+    m_userProductInfo = userProductInfo;
+}
+
+int AsterOrder::installId() const noexcept
+{
+    return m_installId;
+}
+
+void AsterOrder::setInstallId(int installId) noexcept
+{
+    m_installId = installId;
+}
+
+const std::string& AsterOrder::macAddress() const noexcept
+{
+    return m_macAddress;
+}
+
+void AsterOrder::setMacAddress(const std::string& macAddress)
+{
+    m_macAddress = macAddress;
+}
+
+const std::string& AsterOrder::ipAddress() const noexcept
+{
+    return m_ipAddress;
+}
+
+void AsterOrder::setIpAddress(const std::string& ipAddress)
+{
+    m_ipAddress = ipAddress;
+}
+
 bool AsterOrder::isValid() const noexcept
 {
-    if (!hasText(m_brokerId) || !hasText(m_investorId) || !hasText(m_instrumentCode) || !m_tradingDate.isValid() ||
-        (!hasText(m_orderRef) && !hasText(m_orderLocalId) && !(hasText(m_exchangeCode) && hasText(m_orderSysId))))
+    bool ended = false;
+    for (std::size_t index = 0; index < m_offsetFlags.size(); ++index)
     {
-        return false;
-    }
-    for (const unsigned char character : m_instrumentCode)
-    {
-        if (character <= 0x20 || character == 0x7f)
+        const Aster::OffsetFlag offset = m_offsetFlags[index];
+        const Aster::HedgeFlag hedge = m_hedgeFlags[index];
+        if (index > 0 && offset == Aster::OffsetFlag::Unknown && hedge == Aster::HedgeFlag::Unknown)
+        {
+            ended = true;
+            continue;
+        }
+        if (ended || offset <= Aster::OffsetFlag::Unknown || offset > Aster::OffsetFlag::LocalForceClose ||
+            hedge <= Aster::HedgeFlag::Unknown || hedge > Aster::HedgeFlag::HedgeSpec)
         {
             return false;
         }
     }
+    if (m_zceTotalTradedVolume < 0 ||
+        m_installId < 0)
+    {
+        return false;
+    }
+    if (!hasText(m_brokerId) || !hasText(m_investorId) || !isValidCode(m_instrumentCode) ||
+        (!m_nativeInstrumentCode.empty() && !isValidCode(m_nativeInstrumentCode)) || !m_tradingDate.isValid() ||
+        m_brokerOrderSequence < 0 || m_settlementId < 0 || m_sessionRequestSequence < 0 || m_notifySequence < 0 ||
+        (!hasText(m_orderRef) && !hasText(m_orderLocalId) && !(hasText(m_exchangeCode) && hasText(m_orderSysId))))
+    {
+        return false;
+    }
     if (m_direction <= Aster::Direction::Unknown || m_direction > Aster::Direction::Sell ||
-        m_offsetFlag <= Aster::OffsetFlag::Unknown || m_offsetFlag > Aster::OffsetFlag::LocalForceClose ||
-        m_hedgeFlag <= Aster::HedgeFlag::Unknown || m_hedgeFlag > Aster::HedgeFlag::MarketMaker ||
         m_priceType <= Aster::OrderPriceType::Unknown || m_priceType > Aster::OrderPriceType::FiveLevelPrice ||
         m_timeCondition <= Aster::TimeCondition::Unknown || m_timeCondition > Aster::TimeCondition::GFA ||
         m_volumeCondition <= Aster::VolumeCondition::Unknown || m_volumeCondition > Aster::VolumeCondition::All ||
@@ -566,11 +827,17 @@ bool AsterOrder::isValid() const noexcept
 
 bool AsterOrder::isEmpty() const noexcept
 {
+    for (std::size_t index = 0; index < m_offsetFlags.size(); ++index)
+    {
+        if (m_offsetFlags[index] != Aster::OffsetFlag::Unknown || m_hedgeFlags[index] != Aster::HedgeFlag::Unknown)
+        {
+            return false;
+        }
+    }
     return m_brokerId.empty() && m_investorId.empty() && m_userId.empty() && m_accountId.empty() &&
-           m_investUnitId.empty() && m_exchangeCode.empty() && m_instrumentCode.empty() &&
+           m_investUnitId.empty() && m_exchangeCode.empty() && m_instrumentCode.empty() && m_nativeInstrumentCode.empty() &&
            m_orderRef.empty() && m_orderLocalId.empty() && m_orderSysId.empty() && m_frontId == 0 &&
            m_sessionId == 0 && m_requestId == 0 && m_direction == Aster::Direction::Unknown &&
-           m_offsetFlag == Aster::OffsetFlag::Unknown && m_hedgeFlag == Aster::HedgeFlag::Unknown &&
            m_priceType == Aster::OrderPriceType::Unknown && std::isnan(m_limitPrice) &&
            m_timeCondition == Aster::TimeCondition::Unknown && m_gtdDate.isNull() &&
            m_volumeCondition == Aster::VolumeCondition::Unknown && m_minVolume == 0 &&
@@ -579,9 +846,27 @@ bool AsterOrder::isEmpty() const noexcept
            !m_swapOrder && m_originalVolume == 0 && m_tradedVolume == 0 && m_remainingVolume == 0 &&
            m_status == AsterOrder::Status::Unknown && m_submitStatus == AsterOrder::SubmitStatus::Unknown &&
            m_source == AsterOrder::Source::Unknown && m_type == AsterOrder::Type::Unknown &&
-           m_sequence == 0 && m_statusMessage.empty() && m_memo.empty() && m_tradingDate.isNull() &&
+           m_sequence == 0 && m_brokerOrderSequence == 0 && m_settlementId == 0 &&
+           m_sessionRequestSequence == 0 && m_notifySequence == 0 &&
+           m_statusMessage.empty() && m_memo.empty() && m_tradingDate.isNull() &&
            m_insertTime.isNull() && m_activeTime.isNull() && m_suspendTime.isNull() &&
-           m_updateTime.isNull() && m_cancelTime.isNull();
+           m_updateTime.isNull() && m_cancelTime.isNull() &&
+           m_exchangeInstrumentCode.empty() &&
+           m_clientId.empty() &&
+           m_businessUnit.empty() &&
+           m_participantId.empty() &&
+           m_clearingParticipantId.empty() &&
+           m_traderId.empty() &&
+           m_currency.empty() &&
+           m_relativeOrderSysId.empty() &&
+           m_zceTotalTradedVolume == 0 &&
+           m_activeTraderId.empty() &&
+           m_activeUserId.empty() &&
+           m_branchId.empty() &&
+           m_userProductInfo.empty() &&
+           m_installId == 0 &&
+           m_macAddress.empty() &&
+           m_ipAddress.empty();
 }
 
 bool AsterOrder::isBuy() const noexcept
@@ -596,22 +881,22 @@ bool AsterOrder::isSell() const noexcept
 
 bool AsterOrder::isOpen() const noexcept
 {
-    return m_offsetFlag == Aster::OffsetFlag::Open;
+    return m_offsetFlags.front() == Aster::OffsetFlag::Open;
 }
 
 bool AsterOrder::isClose() const noexcept
 {
-    return m_offsetFlag >= Aster::OffsetFlag::Close && m_offsetFlag <= Aster::OffsetFlag::LocalForceClose;
+    return m_offsetFlags.front() >= Aster::OffsetFlag::Close && m_offsetFlags.front() <= Aster::OffsetFlag::LocalForceClose;
 }
 
 bool AsterOrder::isCloseToday() const noexcept
 {
-    return m_offsetFlag == Aster::OffsetFlag::CloseToday;
+    return m_offsetFlags.front() == Aster::OffsetFlag::CloseToday;
 }
 
 bool AsterOrder::isCloseYesterday() const noexcept
 {
-    return m_offsetFlag == Aster::OffsetFlag::CloseYesterday;
+    return m_offsetFlags.front() == Aster::OffsetFlag::CloseYesterday;
 }
 
 bool AsterOrder::isLimitPrice() const noexcept
@@ -680,4 +965,16 @@ void AsterOrder::clear()
 bool AsterOrder::hasText(const std::string& text) noexcept
 {
     return text.find_first_not_of(" \t\n\r\f\v") != std::string::npos && text.find('\0') == std::string::npos;
+}
+
+bool AsterOrder::isValidCode(const std::string& code) noexcept
+{
+    for (const unsigned char character : code)
+    {
+        if (character <= 0x20 || character == 0x7f)
+        {
+            return false;
+        }
+    }
+    return !code.empty();
 }

@@ -22,6 +22,7 @@ int main()
     position.setInvestorId("100001");
     position.setExchangeCode("CZCE");
     position.setInstrumentCode("MA2705");
+    position.setNativeInstrumentCode("MA705");
     position.setInvestUnitId("unit");
     position.setDirection(Aster::PositionDirection::Long);
     position.setHedgeFlag(Aster::HedgeFlag::Speculation);
@@ -58,11 +59,50 @@ int main()
     position.setSettlementPrice(2510.0);
     position.setTradingDate(AsterDate(2027, 1, 5));
     position.setSettlementId(1);
+    {
+        AsterPosition extra = position;
+        extra.setCombinationVolume(2);
+        extra.setCombinationLongFrozen(2);
+        extra.setCombinationShortFrozen(2);
+        extra.setStrikeFrozen(2);
+        extra.setStrikeFrozenAmount(0.5);
+        extra.setAbandonFrozen(2);
+        extra.setYesterdayStrikeFrozen(2);
+        extra.setTasVolume(2);
+        extra.setTasPositionCost(0.5);
+        if (!extra.isValid() ||
+            extra.combinationVolume() != 2 ||
+            extra.combinationLongFrozen() != 2 ||
+            extra.combinationShortFrozen() != 2 ||
+            extra.strikeFrozen() != 2 ||
+            extra.strikeFrozenAmount() != 0.5 ||
+            extra.abandonFrozen() != 2 ||
+            extra.yesterdayStrikeFrozen() != 2 ||
+            extra.tasVolume() != 2 ||
+            extra.tasPositionCost() != 0.5)
+        {
+            std::cerr << "AsterPosition 扩展资料读取或校验失败\n";
+            return 1;
+        }
+        extra.setStrikeFrozen(-1);
+        if (extra.isValid())
+        {
+            std::cerr << "AsterPosition 未拒绝无效扩展资料\n";
+            return 1;
+        }
+        extra.clear();
+        if (!extra.isEmpty())
+        {
+            std::cerr << "AsterPosition 重置后仍有扩展字段\n";
+            return 1;
+        }
+    }
     if (!position.isValid() || position.isEmpty() ||
         position.brokerId() != "9999" ||
         position.investorId() != "100001" ||
         position.exchangeCode() != "CZCE" ||
         position.instrumentCode() != "MA2705" ||
+        position.nativeInstrumentCode() != "MA705" ||
         position.investUnitId() != "unit" ||
         position.direction() != Aster::PositionDirection::Long ||
         position.hedgeFlag() != Aster::HedgeFlag::Speculation ||
@@ -189,6 +229,19 @@ int main()
         return 1;
     }
     position = original;
+    position.setNativeInstrumentCode("");
+    if (!position.isValid())
+    {
+        std::cerr << "原生合约编码缺省时应允许使用标准编码\n";
+        return 1;
+    }
+    position.setNativeInstrumentCode("MA 705");
+    if (position.isValid())
+    {
+        std::cerr << "未识别含空格的原生合约编码\n";
+        return 1;
+    }
+    position.setNativeInstrumentCode("MA705");
     position.setInstrumentCode("MA 2705");
     if (position.isValid())
     {
@@ -241,6 +294,19 @@ int main()
     if (!position.isEmpty() || position.isValid() || !original.isValid() || !std::isnan(position.margin()))
     {
         std::cerr << "持仓清空或副本独立性错误\n";
+        return 1;
+    }
+
+    position.setNativeInstrumentCode("MA705");
+    if (position.isEmpty() || position.isValid())
+    {
+        std::cerr << "仅设置 nativeInstrumentCode 时应非空且不完整\n";
+        return 1;
+    }
+    position.clear();
+    if (!position.isEmpty())
+    {
+        std::cerr << "清空后仍有回报字段残留\n";
         return 1;
     }
     return 0;

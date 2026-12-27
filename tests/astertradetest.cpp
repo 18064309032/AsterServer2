@@ -27,6 +27,7 @@ int main()
     trade.setInvestUnitId("unit");
     trade.setExchangeCode("CZCE");
     trade.setInstrumentCode("MA2705");
+    trade.setNativeInstrumentCode("MA705");
     trade.setTradeId("000001");
     trade.setOrderRef("000012");
     trade.setOrderSysId(" 100086");
@@ -45,6 +46,32 @@ int main()
     trade.setTradingRole(AsterTrade::TradingRole::Broker);
     trade.setTradingDate(date);
     trade.setTradeTime(time);
+    {
+        AsterTrade extra = trade;
+        extra.setExchangeInstrumentCode("X1");
+        extra.setClientId("X1");
+        extra.setBusinessUnit("X1");
+        extra.setParticipantId("X1");
+        extra.setClearingParticipantId("X1");
+        extra.setTraderId("X1");
+        if (!extra.isValid() ||
+            extra.exchangeInstrumentCode() != "X1" ||
+            extra.clientId() != "X1" ||
+            extra.businessUnit() != "X1" ||
+            extra.participantId() != "X1" ||
+            extra.clearingParticipantId() != "X1" ||
+            extra.traderId() != "X1")
+        {
+            std::cerr << "AsterTrade 扩展资料读取或校验失败\n";
+            return 1;
+        }
+        extra.clear();
+        if (!extra.isEmpty())
+        {
+            std::cerr << "AsterTrade 重置后仍有扩展字段\n";
+            return 1;
+        }
+    }
     if (!trade.isValid() || trade.isEmpty() || !trade.isBuy() || trade.isSell() ||
         !trade.isOpen() || trade.isClose() ||
         trade.brokerId() != "9999" ||
@@ -53,6 +80,7 @@ int main()
         trade.investUnitId() != "unit" ||
         trade.exchangeCode() != "CZCE" ||
         trade.instrumentCode() != "MA2705" ||
+        trade.nativeInstrumentCode() != "MA705" ||
         trade.tradeId() != "000001" ||
         trade.orderRef() != "000012" ||
         trade.orderSysId() != " 100086" ||
@@ -137,6 +165,19 @@ int main()
         return 1;
     }
     trade = first;
+    trade.setNativeInstrumentCode("");
+    if (!trade.isValid())
+    {
+        std::cerr << "原生合约编码缺省时应允许使用标准编码\n";
+        return 1;
+    }
+    trade.setNativeInstrumentCode("MA 705");
+    if (trade.isValid())
+    {
+        std::cerr << "未识别含空格的原生合约编码\n";
+        return 1;
+    }
+    trade.setNativeInstrumentCode("MA705");
     trade.setInstrumentCode("MA 2705");
     if (trade.isValid())
     {
@@ -212,6 +253,19 @@ int main()
         !trade.tradeTime().isNull() || trade.source() != AsterTrade::Source::Unknown || !first.isValid())
     {
         std::cerr << "清空成交或副本独立性错误\n";
+        return 1;
+    }
+
+    trade.setNativeInstrumentCode("MA705");
+    if (trade.isEmpty() || trade.isValid())
+    {
+        std::cerr << "仅设置 nativeInstrumentCode 时应非空且不完整\n";
+        return 1;
+    }
+    trade.clear();
+    if (!trade.isEmpty())
+    {
+        std::cerr << "清空后仍有回报字段残留\n";
         return 1;
     }
     return 0;

@@ -211,6 +211,20 @@ public:
     void setMemo(const std::string& memo);
 
     /**
+     * @brief 获取会话请求序号。
+     *
+     * @return 会话请求序号。
+     */
+    int sessionRequestSequence() const noexcept;
+
+    /**
+     * @brief 设置会话请求序号。
+     *
+     * @param sessionRequestSequence 会话请求序号。
+     */
+    void setSessionRequestSequence(int sessionRequestSequence) noexcept;
+
+    /**
      * @brief 检查字段、枚举及跨字段约束。不判断柜台权限或交易准入。
      *
      * @return 本地格式和业务约束均满足时返回 true。
@@ -257,4 +271,6 @@ private:
     std::string m_nativeInstrumentCode; ///< CTP 原生合约代码。
     std::string m_ipAddress; ///< IP地址。
     std::string m_memo; ///< 报单回显字段。
+
+    int m_sessionRequestSequence; ///< 会话请求序号。
 };

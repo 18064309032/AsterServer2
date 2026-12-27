@@ -13,8 +13,8 @@ AsterOrderRequest::AsterOrderRequest()
     , m_clientId()
     , m_businessUnit()
     , m_direction(Aster::Direction::Unknown)
-    , m_offsetFlag(Aster::OffsetFlag::Unknown)
-    , m_hedgeFlag(Aster::HedgeFlag::Unknown)
+    , m_offsetFlags()
+    , m_hedgeFlags()
     , m_priceType(Aster::OrderPriceType::Unknown)
     , m_limitPrice(std::numeric_limits<double>::quiet_NaN())
     , m_originalVolume(0)
@@ -127,22 +127,38 @@ void AsterOrderRequest::setDirection(Aster::Direction direction) noexcept
 
 Aster::OffsetFlag AsterOrderRequest::offsetFlag() const noexcept
 {
-    return m_offsetFlag;
+    return m_offsetFlags.front();
 }
 
 void AsterOrderRequest::setOffsetFlag(Aster::OffsetFlag offsetFlag) noexcept
 {
-    m_offsetFlag = offsetFlag;
+    m_offsetFlags.front() = offsetFlag;
 }
 
 Aster::HedgeFlag AsterOrderRequest::hedgeFlag() const noexcept
 {
-    return m_hedgeFlag;
+    return m_hedgeFlags.front();
 }
 
 void AsterOrderRequest::setHedgeFlag(Aster::HedgeFlag hedgeFlag) noexcept
 {
-    m_hedgeFlag = hedgeFlag;
+    m_hedgeFlags.front() = hedgeFlag;
+}
+
+Aster::OffsetFlag AsterOrderRequest::legOffsetFlag(std::size_t index) const
+{
+    return m_offsetFlags.at(index);
+}
+
+Aster::HedgeFlag AsterOrderRequest::legHedgeFlag(std::size_t index) const
+{
+    return m_hedgeFlags.at(index);
+}
+
+void AsterOrderRequest::setLegFlags(std::size_t index, Aster::OffsetFlag offsetFlag, Aster::HedgeFlag hedgeFlag)
+{
+    m_offsetFlags.at(index) = offsetFlag;
+    m_hedgeFlags.at(index) = hedgeFlag;
 }
 
 Aster::OrderPriceType AsterOrderRequest::priceType() const noexcept
@@ -317,6 +333,22 @@ void AsterOrderRequest::setSessionRequestSequence(int sessionRequestSequence) no
 
 bool AsterOrderRequest::isValid() const noexcept
 {
+    bool ended = false;
+    for (std::size_t index = 0; index < m_offsetFlags.size(); ++index)
+    {
+        const Aster::OffsetFlag offset = m_offsetFlags[index];
+        const Aster::HedgeFlag hedge = m_hedgeFlags[index];
+        if (index > 0 && offset == Aster::OffsetFlag::Unknown && hedge == Aster::HedgeFlag::Unknown)
+        {
+            ended = true;
+            continue;
+        }
+        if (ended || offset <= Aster::OffsetFlag::Unknown || offset > Aster::OffsetFlag::LocalForceClose ||
+            hedge <= Aster::HedgeFlag::Unknown || hedge > Aster::HedgeFlag::HedgeSpec)
+        {
+            return false;
+        }
+    }
     if (!isValidCode(m_nativeInstrumentCode) ||
         (!m_exchangeCode.empty() && !isValidCode(m_exchangeCode)) ||
         (!m_investUnitId.empty() && !isValidCode(m_investUnitId)) ||
@@ -330,8 +362,6 @@ bool AsterOrderRequest::isValid() const noexcept
         return false;
     }
     if (m_direction <= Aster::Direction::Unknown || m_direction > Aster::Direction::Sell ||
-        m_offsetFlag <= Aster::OffsetFlag::Unknown || m_offsetFlag > Aster::OffsetFlag::LocalForceClose ||
-        m_hedgeFlag <= Aster::HedgeFlag::Unknown || m_hedgeFlag > Aster::HedgeFlag::MarketMaker ||
         m_priceType <= Aster::OrderPriceType::Unknown || m_priceType > Aster::OrderPriceType::FiveLevelPrice ||
         m_timeCondition <= Aster::TimeCondition::Unknown || m_timeCondition > Aster::TimeCondition::GFA ||
         m_volumeCondition <= Aster::VolumeCondition::Unknown || m_volumeCondition > Aster::VolumeCondition::All ||
@@ -355,11 +385,17 @@ bool AsterOrderRequest::isValid() const noexcept
 
 bool AsterOrderRequest::isEmpty() const noexcept
 {
+    for (std::size_t index = 0; index < m_offsetFlags.size(); ++index)
+    {
+        if (m_offsetFlags[index] != Aster::OffsetFlag::Unknown || m_hedgeFlags[index] != Aster::HedgeFlag::Unknown)
+        {
+            return false;
+        }
+    }
     return m_accountId.empty() &&
            m_investUnitId.empty() && m_exchangeCode.empty() && m_nativeInstrumentCode.empty() &&
            m_orderRef.empty() && m_currency.empty() && m_clientId.empty() &&
            m_businessUnit.empty() && m_direction == Aster::Direction::Unknown &&
-           m_offsetFlag == Aster::OffsetFlag::Unknown && m_hedgeFlag == Aster::HedgeFlag::Unknown &&
            m_priceType == Aster::OrderPriceType::Unknown && std::isnan(m_limitPrice) &&
            m_originalVolume == 0 && m_timeCondition == Aster::TimeCondition::Unknown && m_gtdDate.isNull() &&
            m_volumeCondition == Aster::VolumeCondition::Unknown && m_minVolume == 0 &&
@@ -381,22 +417,22 @@ bool AsterOrderRequest::isSell() const noexcept
 
 bool AsterOrderRequest::isOpen() const noexcept
 {
-    return m_offsetFlag == Aster::OffsetFlag::Open;
+    return m_offsetFlags.front() == Aster::OffsetFlag::Open;
 }
 
 bool AsterOrderRequest::isClose() const noexcept
 {
-    return m_offsetFlag >= Aster::OffsetFlag::Close && m_offsetFlag <= Aster::OffsetFlag::LocalForceClose;
+    return m_offsetFlags.front() >= Aster::OffsetFlag::Close && m_offsetFlags.front() <= Aster::OffsetFlag::LocalForceClose;
 }
 
 bool AsterOrderRequest::isCloseToday() const noexcept
 {
-    return m_offsetFlag == Aster::OffsetFlag::CloseToday;
+    return m_offsetFlags.front() == Aster::OffsetFlag::CloseToday;
 }
 
 bool AsterOrderRequest::isCloseYesterday() const noexcept
 {
-    return m_offsetFlag == Aster::OffsetFlag::CloseYesterday;
+    return m_offsetFlags.front() == Aster::OffsetFlag::CloseYesterday;
 }
 
 bool AsterOrderRequest::isLimitPrice() const noexcept

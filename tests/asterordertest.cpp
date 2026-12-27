@@ -1,6 +1,7 @@
 #include <cmath>
 #include <iostream>
 #include <limits>
+#include <stdexcept>
 
 #include "asterorder.h"
 
@@ -27,6 +28,7 @@ int main()
     order.setInvestUnitId("unit");
     order.setExchangeCode("CZCE");
     order.setInstrumentCode("MA2705");
+    order.setNativeInstrumentCode("MA705");
     order.setOrderRef("000001");
     order.setOrderLocalId("L1");
     order.setOrderSysId(" 0123");
@@ -56,6 +58,10 @@ int main()
     order.setSource(AsterOrder::Source::Participant);
     order.setType(AsterOrder::Type::Normal);
     order.setSequence(42);
+    order.setBrokerOrderSequence(43);
+    order.setSettlementId(44);
+    order.setSessionRequestSequence(45);
+    order.setNotifySequence(46);
     order.setStatusMessage("部分成交");
     order.setMemo("test");
     order.setTradingDate(date);
@@ -64,6 +70,74 @@ int main()
     order.setSuspendTime(time.addSecs(2));
     order.setUpdateTime(time.addSecs(3));
     order.setCancelTime(time.addSecs(4));
+    {
+        AsterOrder extra = order;
+        extra.setExchangeInstrumentCode("X1");
+        extra.setClientId("X1");
+        extra.setBusinessUnit("X1");
+        extra.setParticipantId("X1");
+        extra.setClearingParticipantId("X1");
+        extra.setTraderId("X1");
+        extra.setCurrency("X1");
+        extra.setRelativeOrderSysId("X1");
+        extra.setZceTotalTradedVolume(2);
+        extra.setActiveTraderId("X1");
+        extra.setActiveUserId("X1");
+        extra.setBranchId("X1");
+        extra.setUserProductInfo("X1");
+        extra.setInstallId(2);
+        extra.setMacAddress("X1");
+        extra.setIpAddress("X1");
+        extra.setLegFlags(0, Aster::OffsetFlag::Open, Aster::HedgeFlag::Speculation);
+        extra.setLegFlags(1, Aster::OffsetFlag::Close, Aster::HedgeFlag::Hedge);
+        if (!extra.isValid() ||
+            extra.exchangeInstrumentCode() != "X1" ||
+            extra.clientId() != "X1" ||
+            extra.businessUnit() != "X1" ||
+            extra.participantId() != "X1" ||
+            extra.clearingParticipantId() != "X1" ||
+            extra.traderId() != "X1" ||
+            extra.currency() != "X1" ||
+            extra.relativeOrderSysId() != "X1" ||
+            extra.zceTotalTradedVolume() != 2 ||
+            extra.activeTraderId() != "X1" ||
+            extra.activeUserId() != "X1" ||
+            extra.branchId() != "X1" ||
+            extra.userProductInfo() != "X1" ||
+            extra.installId() != 2 ||
+            extra.macAddress() != "X1" ||
+            extra.ipAddress() != "X1" ||
+            extra.offsetFlag() != Aster::OffsetFlag::Open ||
+            extra.hedgeFlag() != Aster::HedgeFlag::Speculation ||
+            extra.legOffsetFlag(1) != Aster::OffsetFlag::Close ||
+            extra.legHedgeFlag(1) != Aster::HedgeFlag::Hedge)
+        {
+            std::cerr << "AsterOrder 扩展资料读取或校验失败\n";
+            return 1;
+        }
+        extra.setLegFlags(1, Aster::OffsetFlag::Open, Aster::HedgeFlag::Unknown);
+        if (extra.isValid())
+        {
+            std::cerr << "AsterOrder 未拒绝无效扩展资料\n";
+            return 1;
+        }
+        extra.clear();
+        try
+        {
+            extra.setLegFlags(5, Aster::OffsetFlag::Open, Aster::HedgeFlag::Hedge);
+            std::cerr << "未拒绝第六腿\n";
+            return 1;
+        }
+        catch (const std::out_of_range&)
+        {
+            // 越界不能写入任何一腿。
+        }
+        if (!extra.isEmpty())
+        {
+            std::cerr << "AsterOrder 重置后仍有扩展字段\n";
+            return 1;
+        }
+    }
     if (order.isEmpty() || !order.isValid() ||
         order.brokerId() != "B1" ||
         order.investorId() != "I1" ||
@@ -72,6 +146,7 @@ int main()
         order.investUnitId() != "unit" ||
         order.exchangeCode() != "CZCE" ||
         order.instrumentCode() != "MA2705" ||
+        order.nativeInstrumentCode() != "MA705" ||
         order.orderRef() != "000001" ||
         order.orderLocalId() != "L1" ||
         order.orderSysId() != " 0123" ||
@@ -101,6 +176,10 @@ int main()
         order.source() != AsterOrder::Source::Participant ||
         order.type() != AsterOrder::Type::Normal ||
         order.sequence() != 42 ||
+        order.brokerOrderSequence() != 43 ||
+        order.settlementId() != 44 ||
+        order.sessionRequestSequence() != 45 ||
+        order.notifySequence() != 46 ||
         order.statusMessage() != "部分成交" ||
         order.memo() != "test" ||
         order.tradingDate() != date ||
@@ -238,6 +317,47 @@ int main()
         return 1;
     }
     order = partial;
+    order.setNativeInstrumentCode("");
+    if (!order.isValid())
+    {
+        std::cerr << "原生合约编码缺省时应允许使用标准编码\n";
+        return 1;
+    }
+    order.setNativeInstrumentCode("MA 705");
+    if (order.isValid())
+    {
+        std::cerr << "未识别含空格的原生合约编码\n";
+        return 1;
+    }
+    order.setNativeInstrumentCode("MA705");
+    order.setBrokerOrderSequence(-1);
+    if (order.isValid())
+    {
+        std::cerr << "未识别负数经纪公司报单序号\n";
+        return 1;
+    }
+    order.setBrokerOrderSequence(43);
+    order.setSettlementId(-1);
+    if (order.isValid())
+    {
+        std::cerr << "未识别负数结算编号\n";
+        return 1;
+    }
+    order.setSettlementId(44);
+    order.setSessionRequestSequence(-1);
+    if (order.isValid())
+    {
+        std::cerr << "未识别负数会话请求序号\n";
+        return 1;
+    }
+    order.setSessionRequestSequence(45);
+    order.setNotifySequence(-1);
+    if (order.isValid())
+    {
+        std::cerr << "未识别负数通知序号\n";
+        return 1;
+    }
+    order.setNotifySequence(46);
     order.setInstrumentCode("MA 2705");
     if (order.isValid() || order.isCancelable())
     {
@@ -332,6 +452,47 @@ int main()
     if (!order.isEmpty() || order.isValid() || !partial.isValid() || !order.orderRef().empty())
     {
         std::cerr << "委托清空或副本独立性错误\n";
+        return 1;
+    }
+
+    order.setNativeInstrumentCode("MA705");
+    if (order.isEmpty() || order.isValid())
+    {
+        std::cerr << "仅设置 nativeInstrumentCode 时应非空且不完整\n";
+        return 1;
+    }
+    order.clear();
+    order.setBrokerOrderSequence(1);
+    if (order.isEmpty() || order.isValid())
+    {
+        std::cerr << "仅设置 brokerOrderSequence 时应非空且不完整\n";
+        return 1;
+    }
+    order.clear();
+    order.setSettlementId(1);
+    if (order.isEmpty() || order.isValid())
+    {
+        std::cerr << "仅设置 settlementId 时应非空且不完整\n";
+        return 1;
+    }
+    order.clear();
+    order.setSessionRequestSequence(1);
+    if (order.isEmpty() || order.isValid())
+    {
+        std::cerr << "仅设置 sessionRequestSequence 时应非空且不完整\n";
+        return 1;
+    }
+    order.clear();
+    order.setNotifySequence(1);
+    if (order.isEmpty() || order.isValid())
+    {
+        std::cerr << "仅设置 notifySequence 时应非空且不完整\n";
+        return 1;
+    }
+    order.clear();
+    if (!order.isEmpty())
+    {
+        std::cerr << "清空后仍有回报字段残留\n";
         return 1;
     }
     return 0;

@@ -128,6 +128,20 @@ public:
     void setInstrumentCode(const std::string& instrumentCode);
 
     /**
+     * @brief 获取原生合约编码。
+     *
+     * @return 对象持有的原生编码引用，未提供时为空。
+     */
+    const std::string& nativeInstrumentCode() const noexcept;
+
+    /**
+     * @brief 设置原生合约编码。
+     *
+     * @param nativeInstrumentCode 柜台返回的合约编码，允许为空，不改变标准编码。
+     */
+    void setNativeInstrumentCode(const std::string& nativeInstrumentCode);
+
+    /**
      * @brief 获取成交编号。
      *
      * @return 本成交对象持有的只读字符串引用。
@@ -380,6 +394,90 @@ public:
     void setTradeTime(const AsterDateTime& tradeTime);
 
     /**
+     * @brief 获取交易所合约代码。
+     *
+     * @return 由对象持有的只读引用。
+     */
+    const std::string& exchangeInstrumentCode() const noexcept;
+
+    /**
+     * @brief 设置交易所合约代码。
+     *
+     * @param exchangeInstrumentCode 交易所合约代码，按值复制。
+     */
+    void setExchangeInstrumentCode(const std::string& exchangeInstrumentCode);
+
+    /**
+     * @brief 获取客户代码。
+     *
+     * @return 由对象持有的只读引用。
+     */
+    const std::string& clientId() const noexcept;
+
+    /**
+     * @brief 设置客户代码。
+     *
+     * @param clientId 客户代码，按值复制。
+     */
+    void setClientId(const std::string& clientId);
+
+    /**
+     * @brief 获取业务单元。
+     *
+     * @return 由对象持有的只读引用。
+     */
+    const std::string& businessUnit() const noexcept;
+
+    /**
+     * @brief 设置业务单元。
+     *
+     * @param businessUnit 业务单元，按值复制。
+     */
+    void setBusinessUnit(const std::string& businessUnit);
+
+    /**
+     * @brief 获取会员代码。
+     *
+     * @return 由对象持有的只读引用。
+     */
+    const std::string& participantId() const noexcept;
+
+    /**
+     * @brief 设置会员代码。
+     *
+     * @param participantId 会员代码，按值复制。
+     */
+    void setParticipantId(const std::string& participantId);
+
+    /**
+     * @brief 获取结算会员代码。
+     *
+     * @return 由对象持有的只读引用。
+     */
+    const std::string& clearingParticipantId() const noexcept;
+
+    /**
+     * @brief 设置结算会员代码。
+     *
+     * @param clearingParticipantId 结算会员代码，按值复制。
+     */
+    void setClearingParticipantId(const std::string& clearingParticipantId);
+
+    /**
+     * @brief 获取交易员代码。
+     *
+     * @return 由对象持有的只读引用。
+     */
+    const std::string& traderId() const noexcept;
+
+    /**
+     * @brief 设置交易员代码。
+     *
+     * @param traderId 交易员代码，按值复制。
+     */
+    void setTraderId(const std::string& traderId);
+
+    /**
      * @brief 检查成交身份、交易属性、价格、手数和时间，允许夜盘成交日期与交易日不同。
      *
      * @return 经纪公司、投资者、交易所、合约及成交编号有效，方向、开平、套保、类型和来源明确且量价有效时为真。
@@ -466,6 +564,7 @@ private:
     std::string m_investUnitId;              ///< 投资单元代码
     std::string m_exchangeCode;              ///< 交易所编码
     std::string m_instrumentCode;            ///< 标准合约编码
+    std::string m_nativeInstrumentCode;      ///< 原生合约编码
 
     std::string m_tradeId;                   ///< 成交编号
     std::string m_orderRef;                  ///< 报单引用
@@ -490,4 +589,11 @@ private:
 
     AsterDate m_tradingDate;                 ///< 交易日
     AsterDateTime m_tradeTime;               ///< 实际成交时间
+
+    std::string m_exchangeInstrumentCode; ///< 交易所合约代码。
+    std::string m_clientId; ///< 客户代码。
+    std::string m_businessUnit; ///< 业务单元。
+    std::string m_participantId; ///< 会员代码。
+    std::string m_clearingParticipantId; ///< 结算会员代码。
+    std::string m_traderId; ///< 交易员代码。
 };

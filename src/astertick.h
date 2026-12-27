@@ -441,6 +441,90 @@ public:
     void setAsk5(const AsterPriceLevel& level) noexcept;
 
     /**
+     * @brief 获取交易所代码。
+     *
+     * @return 由对象持有的只读引用。
+     */
+    const std::string& exchangeCode() const noexcept;
+
+    /**
+     * @brief 设置交易所代码。
+     *
+     * @param exchangeCode 交易所代码，按值复制。
+     */
+    void setExchangeCode(const std::string& exchangeCode);
+
+    /**
+     * @brief 获取交易所合约代码。
+     *
+     * @return 由对象持有的只读引用。
+     */
+    const std::string& exchangeInstrumentCode() const noexcept;
+
+    /**
+     * @brief 设置交易所合约代码。
+     *
+     * @param exchangeInstrumentCode 交易所合约代码，按值复制。
+     */
+    void setExchangeInstrumentCode(const std::string& exchangeInstrumentCode);
+
+    /**
+     * @brief 获取昨日Delta。
+     *
+     * @return 昨日Delta，未提供时为 NaN。
+     */
+    double previousDelta() const noexcept;
+
+    /**
+     * @brief 设置昨日Delta。
+     *
+     * @param previousDelta 昨日Delta。
+     */
+    void setPreviousDelta(double previousDelta) noexcept;
+
+    /**
+     * @brief 获取当前Delta。
+     *
+     * @return 当前Delta，未提供时为 NaN。
+     */
+    double currentDelta() const noexcept;
+
+    /**
+     * @brief 设置当前Delta。
+     *
+     * @param currentDelta 当前Delta。
+     */
+    void setCurrentDelta(double currentDelta) noexcept;
+
+    /**
+     * @brief 获取上带价。
+     *
+     * @return 上带价，未提供时为 NaN。
+     */
+    double bandingUpperPrice() const noexcept;
+
+    /**
+     * @brief 设置上带价。
+     *
+     * @param bandingUpperPrice 上带价。
+     */
+    void setBandingUpperPrice(double bandingUpperPrice) noexcept;
+
+    /**
+     * @brief 获取下带价。
+     *
+     * @return 下带价，未提供时为 NaN。
+     */
+    double bandingLowerPrice() const noexcept;
+
+    /**
+     * @brief 设置下带价。
+     *
+     * @param bandingLowerPrice 下带价。
+     */
+    void setBandingLowerPrice(double bandingLowerPrice) noexcept;
+
+    /**
      * @brief 检查编码、交易日、发生时间和各字段格式，接收时间可缺省。
      *
      * 标准编码与原生编码至少提供一个，所有非空编码均不得含空格或 ASCII 控制字符。
@@ -596,4 +680,11 @@ private:
     AsterPriceLevel m_ask3;             ///< 卖三档
     AsterPriceLevel m_ask4;             ///< 卖四档
     AsterPriceLevel m_ask5;             ///< 卖五档
+
+    std::string m_exchangeCode; ///< 交易所代码。
+    std::string m_exchangeInstrumentCode; ///< 交易所合约代码。
+    double m_previousDelta; ///< 昨日Delta。
+    double m_currentDelta; ///< 当前Delta。
+    double m_bandingUpperPrice; ///< 上带价。
+    double m_bandingLowerPrice; ///< 下带价。
 };

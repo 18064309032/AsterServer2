@@ -24,16 +24,42 @@ AsterInstrument::AsterInstrument()
     , m_endDeliveryDate()
     , m_lifePhase(AsterInstrument::LifePhase::Unknown)
     , m_trading(false)
-    , m_positionType(AsterInstrument::PositionType::Unknown)
-    , m_positionDateType(AsterInstrument::PositionDateType::Unknown)
+    , m_positionType(AsterProduct::PositionType::Unknown)
+    , m_positionDateType(AsterProduct::PositionDateType::Unknown)
     , m_longMarginRatio(0.0)
     , m_shortMarginRatio(0.0)
     , m_maxMarginSide(false)
+    , m_exchangeCode()
+    , m_nativeProductCode()
+    , m_exchangeInstrumentCode()
+    , m_productType(AsterProduct::Type::Unknown)
+    , m_strikePrice(0.0)
+    , m_optionType(OptionType::Unknown)
+    , m_underlyingInstrumentCode()
+    , m_underlyingMultiple(0.0)
+    , m_combinationType(CombinationType::Unknown)
 {
 }
 
 bool AsterInstrument::isValid() const noexcept
 {
+    if ((!m_exchangeCode.empty() && !isValidCode(m_exchangeCode)) ||
+        (!m_nativeProductCode.empty() && !isValidCode(m_nativeProductCode)) ||
+        (!m_exchangeInstrumentCode.empty() && !isValidCode(m_exchangeInstrumentCode)) ||
+        m_productType < AsterProduct::Type::Unknown || m_productType > AsterProduct::Type::MetalIndex ||
+        !std::isfinite(m_strikePrice) || m_strikePrice < 0.0 ||
+        m_optionType < OptionType::Unknown || m_optionType > OptionType::Put ||
+        (!m_underlyingInstrumentCode.empty() && !isValidCode(m_underlyingInstrumentCode)) ||
+        !std::isfinite(m_underlyingMultiple) || m_underlyingMultiple < 0.0 ||
+        m_combinationType < CombinationType::Unknown || m_combinationType > CombinationType::SellVertical)
+    {
+        return false;
+    }
+    if ((m_productType == AsterProduct::Type::FuturesOption || m_productType == AsterProduct::Type::SpotOption) &&
+        (m_optionType == OptionType::Unknown || m_underlyingInstrumentCode.empty() || m_strikePrice <= 0.0))
+    {
+        return false;
+    }
     if (!isValidCode(m_productCode) || !hasValidDelivery())
     {
         return false;
@@ -55,8 +81,8 @@ bool AsterInstrument::isValid() const noexcept
         return false;
     }
     if (m_lifePhase <= AsterInstrument::LifePhase::Unknown || m_lifePhase > AsterInstrument::LifePhase::Expired ||
-        m_positionType < AsterInstrument::PositionType::Unknown || m_positionType > AsterInstrument::PositionType::Gross ||
-        m_positionDateType < AsterInstrument::PositionDateType::Unknown || m_positionDateType > AsterInstrument::PositionDateType::NoHistory ||
+        m_positionType < AsterProduct::PositionType::Unknown || m_positionType > AsterProduct::PositionType::Gross ||
+        m_positionDateType < AsterProduct::PositionDateType::Unknown || m_positionDateType > AsterProduct::PositionDateType::NoHistory ||
         !std::isfinite(m_longMarginRatio) || m_longMarginRatio < 0.0 ||
         !std::isfinite(m_shortMarginRatio) || m_shortMarginRatio < 0.0)
     {
@@ -77,7 +103,9 @@ void AsterInstrument::setProductCode(const std::string& productCode)
 
 std::string AsterInstrument::code() const
 {
-    if (!isValidCode(m_productCode) || !hasValidDelivery())
+    if ((m_productType != AsterProduct::Type::Unknown && m_productType != AsterProduct::Type::Futures) ||
+        m_optionType != OptionType::Unknown || m_combinationType != CombinationType::Unknown ||
+        !isValidCode(m_productCode) || !hasValidDelivery())
     {
         return std::string();
     }
@@ -250,22 +278,22 @@ void AsterInstrument::setTrading(bool trading) noexcept
     m_trading = trading;
 }
 
-AsterInstrument::PositionType AsterInstrument::positionType() const noexcept
+AsterProduct::PositionType AsterInstrument::positionType() const noexcept
 {
     return m_positionType;
 }
 
-void AsterInstrument::setPositionType(AsterInstrument::PositionType positionType) noexcept
+void AsterInstrument::setPositionType(AsterProduct::PositionType positionType) noexcept
 {
     m_positionType = positionType;
 }
 
-AsterInstrument::PositionDateType AsterInstrument::positionDateType() const noexcept
+AsterProduct::PositionDateType AsterInstrument::positionDateType() const noexcept
 {
     return m_positionDateType;
 }
 
-void AsterInstrument::setPositionDateType(AsterInstrument::PositionDateType positionDateType) noexcept
+void AsterInstrument::setPositionDateType(AsterProduct::PositionDateType positionDateType) noexcept
 {
     m_positionDateType = positionDateType;
 }
@@ -298,6 +326,96 @@ bool AsterInstrument::usesMaxMarginSide() const noexcept
 void AsterInstrument::setMaxMarginSide(bool maxMarginSide) noexcept
 {
     m_maxMarginSide = maxMarginSide;
+}
+
+const std::string& AsterInstrument::exchangeCode() const noexcept
+{
+    return m_exchangeCode;
+}
+
+void AsterInstrument::setExchangeCode(const std::string& exchangeCode)
+{
+    m_exchangeCode = exchangeCode;
+}
+
+const std::string& AsterInstrument::nativeProductCode() const noexcept
+{
+    return m_nativeProductCode;
+}
+
+void AsterInstrument::setNativeProductCode(const std::string& nativeProductCode)
+{
+    m_nativeProductCode = nativeProductCode;
+}
+
+const std::string& AsterInstrument::exchangeInstrumentCode() const noexcept
+{
+    return m_exchangeInstrumentCode;
+}
+
+void AsterInstrument::setExchangeInstrumentCode(const std::string& exchangeInstrumentCode)
+{
+    m_exchangeInstrumentCode = exchangeInstrumentCode;
+}
+
+AsterProduct::Type AsterInstrument::productType() const noexcept
+{
+    return m_productType;
+}
+
+void AsterInstrument::setProductType(AsterProduct::Type productType) noexcept
+{
+    m_productType = productType;
+}
+
+double AsterInstrument::strikePrice() const noexcept
+{
+    return m_strikePrice;
+}
+
+void AsterInstrument::setStrikePrice(double strikePrice) noexcept
+{
+    m_strikePrice = strikePrice;
+}
+
+AsterInstrument::OptionType AsterInstrument::optionType() const noexcept
+{
+    return m_optionType;
+}
+
+void AsterInstrument::setOptionType(OptionType optionType) noexcept
+{
+    m_optionType = optionType;
+}
+
+const std::string& AsterInstrument::underlyingInstrumentCode() const noexcept
+{
+    return m_underlyingInstrumentCode;
+}
+
+void AsterInstrument::setUnderlyingInstrumentCode(const std::string& underlyingInstrumentCode)
+{
+    m_underlyingInstrumentCode = underlyingInstrumentCode;
+}
+
+double AsterInstrument::underlyingMultiple() const noexcept
+{
+    return m_underlyingMultiple;
+}
+
+void AsterInstrument::setUnderlyingMultiple(double underlyingMultiple) noexcept
+{
+    m_underlyingMultiple = underlyingMultiple;
+}
+
+AsterInstrument::CombinationType AsterInstrument::combinationType() const noexcept
+{
+    return m_combinationType;
+}
+
+void AsterInstrument::setCombinationType(CombinationType combinationType) noexcept
+{
+    m_combinationType = combinationType;
 }
 
 bool AsterInstrument::isListed(const AsterDate& date) const noexcept
@@ -378,7 +496,16 @@ bool AsterInstrument::operator==(const AsterInstrument& other) const noexcept
            m_positionDateType == other.m_positionDateType &&
            m_longMarginRatio == other.m_longMarginRatio &&
            m_shortMarginRatio == other.m_shortMarginRatio &&
-           m_maxMarginSide == other.m_maxMarginSide;
+           m_maxMarginSide == other.m_maxMarginSide &&
+           m_exchangeCode == other.m_exchangeCode &&
+           m_nativeProductCode == other.m_nativeProductCode &&
+           m_exchangeInstrumentCode == other.m_exchangeInstrumentCode &&
+           m_productType == other.m_productType &&
+           m_strikePrice == other.m_strikePrice &&
+           m_optionType == other.m_optionType &&
+           m_underlyingInstrumentCode == other.m_underlyingInstrumentCode &&
+           m_underlyingMultiple == other.m_underlyingMultiple &&
+           m_combinationType == other.m_combinationType;
 }
 
 bool AsterInstrument::hasValidDelivery() const noexcept

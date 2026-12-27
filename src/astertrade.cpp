@@ -10,6 +10,7 @@ AsterTrade::AsterTrade()
     , m_investUnitId()
     , m_exchangeCode()
     , m_instrumentCode()
+    , m_nativeInstrumentCode()
     , m_tradeId()
     , m_orderRef()
     , m_orderSysId()
@@ -28,6 +29,12 @@ AsterTrade::AsterTrade()
     , m_tradingRole(AsterTrade::TradingRole::Unknown)
     , m_tradingDate()
     , m_tradeTime()
+    , m_exchangeInstrumentCode()
+    , m_clientId()
+    , m_businessUnit()
+    , m_participantId()
+    , m_clearingParticipantId()
+    , m_traderId()
 {
 }
 
@@ -89,6 +96,16 @@ const std::string& AsterTrade::instrumentCode() const noexcept
 void AsterTrade::setInstrumentCode(const std::string& instrumentCode)
 {
     m_instrumentCode = instrumentCode;
+}
+
+const std::string& AsterTrade::nativeInstrumentCode() const noexcept
+{
+    return m_nativeInstrumentCode;
+}
+
+void AsterTrade::setNativeInstrumentCode(const std::string& nativeInstrumentCode)
+{
+    m_nativeInstrumentCode = nativeInstrumentCode;
 }
 
 const std::string& AsterTrade::tradeId() const noexcept
@@ -271,10 +288,71 @@ void AsterTrade::setTradeTime(const AsterDateTime& tradeTime)
     m_tradeTime = tradeTime;
 }
 
+const std::string& AsterTrade::exchangeInstrumentCode() const noexcept
+{
+    return m_exchangeInstrumentCode;
+}
+
+void AsterTrade::setExchangeInstrumentCode(const std::string& exchangeInstrumentCode)
+{
+    m_exchangeInstrumentCode = exchangeInstrumentCode;
+}
+
+const std::string& AsterTrade::clientId() const noexcept
+{
+    return m_clientId;
+}
+
+void AsterTrade::setClientId(const std::string& clientId)
+{
+    m_clientId = clientId;
+}
+
+const std::string& AsterTrade::businessUnit() const noexcept
+{
+    return m_businessUnit;
+}
+
+void AsterTrade::setBusinessUnit(const std::string& businessUnit)
+{
+    m_businessUnit = businessUnit;
+}
+
+const std::string& AsterTrade::participantId() const noexcept
+{
+    return m_participantId;
+}
+
+void AsterTrade::setParticipantId(const std::string& participantId)
+{
+    m_participantId = participantId;
+}
+
+const std::string& AsterTrade::clearingParticipantId() const noexcept
+{
+    return m_clearingParticipantId;
+}
+
+void AsterTrade::setClearingParticipantId(const std::string& clearingParticipantId)
+{
+    m_clearingParticipantId = clearingParticipantId;
+}
+
+const std::string& AsterTrade::traderId() const noexcept
+{
+    return m_traderId;
+}
+
+void AsterTrade::setTraderId(const std::string& traderId)
+{
+    m_traderId = traderId;
+}
+
 bool AsterTrade::isValid() const noexcept
 {
     if (!hasText(m_brokerId) || !hasText(m_investorId) || !hasText(m_tradeId) ||
-        !isValidCode(m_exchangeCode) || !isValidCode(m_instrumentCode))
+        !isValidCode(m_exchangeCode) || (!m_nativeInstrumentCode.empty() && !isValidCode(m_nativeInstrumentCode)) ||
+        !isValidCode(m_instrumentCode))
     {
         return false;
     }
@@ -295,14 +373,21 @@ bool AsterTrade::isValid() const noexcept
 bool AsterTrade::isEmpty() const noexcept
 {
     return m_brokerId.empty() && m_investorId.empty() && m_userId.empty() && m_investUnitId.empty() &&
-           m_exchangeCode.empty() && m_instrumentCode.empty() && m_tradeId.empty() && m_orderRef.empty() &&
+           m_exchangeCode.empty() && m_instrumentCode.empty() && m_nativeInstrumentCode.empty() &&
+           m_tradeId.empty() && m_orderRef.empty() &&
            m_orderSysId.empty() && m_orderLocalId.empty() && m_brokerOrderSequence == 0 &&
            m_sequence == 0 && m_settlementId == 0 && m_direction == Aster::Direction::Unknown &&
            m_offsetFlag == Aster::OffsetFlag::Unknown && m_hedgeFlag == Aster::HedgeFlag::Unknown &&
            std::isnan(m_price) && m_volume == 0 && m_type == Aster::TradeType::Unknown &&
            m_priceSource == AsterTrade::PriceSource::Unknown && m_source == AsterTrade::Source::Unknown &&
            m_tradingRole == AsterTrade::TradingRole::Unknown && m_tradingDate.isNull() &&
-           m_tradeTime.isNull();
+           m_tradeTime.isNull() &&
+           m_exchangeInstrumentCode.empty() &&
+           m_clientId.empty() &&
+           m_businessUnit.empty() &&
+           m_participantId.empty() &&
+           m_clearingParticipantId.empty() &&
+           m_traderId.empty();
 }
 
 bool AsterTrade::isBuy() const noexcept

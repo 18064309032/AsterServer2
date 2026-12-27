@@ -28,6 +28,29 @@ int main()
     item.setShortMarginRatioByMoney(0.13);
     item.setShortMarginRatioByVolume(6.0);
     item.setRelative(true);
+    {
+        AsterMarginRate extra = item;
+        extra.setInstrumentCode("");
+        extra.setNativeInstrumentCode("X1");
+        if (!extra.isValid() ||
+            extra.nativeInstrumentCode() != "X1")
+        {
+            std::cerr << "AsterMarginRate 扩展资料读取或校验失败\n";
+            return 1;
+        }
+        extra.setNativeInstrumentCode(" ");
+        if (extra.isValid())
+        {
+            std::cerr << "AsterMarginRate 未拒绝无效扩展资料\n";
+            return 1;
+        }
+        extra.clear();
+        if (!extra.isEmpty())
+        {
+            std::cerr << "AsterMarginRate 重置后仍有扩展字段\n";
+            return 1;
+        }
+    }
     if (!item.isValid() || item.isEmpty() ||
         item.brokerId() != "B1" ||
         item.investorId() != "I1" ||

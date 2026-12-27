@@ -47,8 +47,8 @@ int main()
     instrument.setEndDeliveryDate(AsterDate(2027, 5, 20));
     instrument.setLifePhase(AsterInstrument::LifePhase::Started);
     instrument.setTrading(true);
-    instrument.setPositionType(AsterInstrument::PositionType::Gross);
-    instrument.setPositionDateType(AsterInstrument::PositionDateType::UseHistory);
+    instrument.setPositionType(AsterProduct::PositionType::Gross);
+    instrument.setPositionDateType(AsterProduct::PositionDateType::UseHistory);
     instrument.setLongMarginRatio(0.08);
     instrument.setShortMarginRatio(0.09);
     instrument.setMaxMarginSide(true);
@@ -66,14 +66,60 @@ int main()
         instrument.endDeliveryDate() != AsterDate(2027, 5, 20) ||
         instrument.lifePhase() != AsterInstrument::LifePhase::Started ||
         instrument.isTrading() != true ||
-        instrument.positionType() != AsterInstrument::PositionType::Gross ||
-        instrument.positionDateType() != AsterInstrument::PositionDateType::UseHistory ||
+        instrument.positionType() != AsterProduct::PositionType::Gross ||
+        instrument.positionDateType() != AsterProduct::PositionDateType::UseHistory ||
         instrument.longMarginRatio() != 0.08 ||
         instrument.shortMarginRatio() != 0.09 ||
         instrument.usesMaxMarginSide() != true)
     {
         std::cerr << "合约资料读写错误\n";
         return 1;
+    }
+    {
+        AsterInstrument extra = instrument;
+        extra.setExchangeCode("X1");
+        extra.setNativeProductCode("X1");
+        extra.setExchangeInstrumentCode("X1");
+        extra.setProductType(AsterProduct::Type::FuturesOption);
+        extra.setStrikePrice(0.5);
+        extra.setOptionType(AsterInstrument::OptionType::Call);
+        extra.setUnderlyingInstrumentCode("X1");
+        extra.setUnderlyingMultiple(0.5);
+        if (!extra.isValid() ||
+            extra.exchangeCode() != "X1" ||
+            extra.nativeProductCode() != "X1" ||
+            extra.exchangeInstrumentCode() != "X1" ||
+            extra.productType() != AsterProduct::Type::FuturesOption ||
+            extra.strikePrice() != 0.5 ||
+            extra.optionType() != AsterInstrument::OptionType::Call ||
+            extra.underlyingInstrumentCode() != "X1" ||
+            extra.underlyingMultiple() != 0.5 ||
+            extra == instrument ||
+            !extra.code().empty())
+        {
+            std::cerr << "AsterInstrument 扩展资料读取或校验失败\n";
+            return 1;
+        }
+        extra.setUnderlyingInstrumentCode("");
+        if (extra.isValid())
+        {
+            std::cerr << "期权缺少标的合约\n";
+            return 1;
+        }
+        extra = instrument;
+        extra.setProductType(AsterProduct::Type::Combination);
+        extra.setCombinationType(AsterInstrument::CombinationType::CalendarSpread);
+        if (extra.combinationType() != AsterInstrument::CombinationType::CalendarSpread)
+        {
+            std::cerr << "组合类型读取错误\n";
+            return 1;
+        }
+        extra.setUnderlyingMultiple(-1.0);
+        if (extra.isValid())
+        {
+            std::cerr << "AsterInstrument 未拒绝无效扩展资料\n";
+            return 1;
+        }
     }
     const AsterInstrument original = instrument;
     if (!instrument.isValidPrice(0.6) || instrument.isValidPrice(0.61) || instrument.isValidPrice(0.0) ||
@@ -210,14 +256,14 @@ int main()
         return 1;
     }
     instrument = original;
-    instrument.setPositionType(AsterInstrument::PositionType::Net);
+    instrument.setPositionType(AsterProduct::PositionType::Net);
     if (instrument == original || !instrument.isValid())
     {
         std::cerr << "持仓类型校验或比较错误\n";
         return 1;
     }
     instrument = original;
-    instrument.setPositionDateType(AsterInstrument::PositionDateType::NoHistory);
+    instrument.setPositionDateType(AsterProduct::PositionDateType::NoHistory);
     if (instrument == original || !instrument.isValid())
     {
         std::cerr << "持仓日期类型校验或比较错误\n";
@@ -245,10 +291,10 @@ int main()
         return 1;
     }
     instrument = original;
-    instrument.setPositionType(static_cast<AsterInstrument::PositionType>(-1));
+    instrument.setPositionType(static_cast<AsterProduct::PositionType>(-1));
     if (instrument.isValid())
     {
-        std::cerr << "未拒绝负值枚举 AsterInstrument::PositionType\n";
+        std::cerr << "未拒绝负值枚举 AsterProduct::PositionType\n";
         return 1;
     }
     instrument = original;

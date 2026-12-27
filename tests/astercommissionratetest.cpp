@@ -29,6 +29,33 @@ int main()
     item.setCloseRatioByVolume(2.0);
     item.setCloseTodayRatioByMoney(0.03);
     item.setCloseTodayRatioByVolume(3.0);
+    {
+        AsterCommissionRate extra = item;
+        extra.setInstrumentCode("");
+        extra.setNativeInstrumentCode("X1");
+        extra.setStrikeRatioByMoney(0.5);
+        extra.setStrikeRatioByVolume(0.5);
+        if (!extra.isValid() ||
+            extra.nativeInstrumentCode() != "X1" ||
+            extra.strikeRatioByMoney() != 0.5 ||
+            extra.strikeRatioByVolume() != 0.5)
+        {
+            std::cerr << "AsterCommissionRate 扩展资料读取或校验失败\n";
+            return 1;
+        }
+        extra.setStrikeRatioByVolume(-1.0);
+        if (extra.isValid())
+        {
+            std::cerr << "AsterCommissionRate 未拒绝无效扩展资料\n";
+            return 1;
+        }
+        extra.clear();
+        if (!extra.isEmpty())
+        {
+            std::cerr << "AsterCommissionRate 重置后仍有扩展字段\n";
+            return 1;
+        }
+    }
     if (!item.isValid() || item.isEmpty() ||
         item.brokerId() != "B1" ||
         item.investorId() != "I1" ||

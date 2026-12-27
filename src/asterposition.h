@@ -6,7 +6,7 @@
 #include "astertypedef.h"
 
 /**
- * @brief 普通期货的一条持仓回报，保留方向、套保标志和持仓日期类别。
+ * @brief 普通查询或风险结算的持仓回报，保留方向、套保标志和持仓日期类别。
  * 上日持仓独立于当前今仓和总持仓。未提供的浮点字段使用 NaN。
  */
 class AsterPosition
@@ -81,6 +81,20 @@ public:
      * @param instrumentCode 标准合约编码。
      */
     void setInstrumentCode(const std::string& instrumentCode);
+
+    /**
+     * @brief 获取原生合约编码。
+     *
+     * @return 对象持有的原生编码引用，未提供时为空。
+     */
+    const std::string& nativeInstrumentCode() const noexcept;
+
+    /**
+     * @brief 设置原生合约编码。
+     *
+     * @param nativeInstrumentCode 柜台返回的合约编码，允许为空，不改变标准编码。
+     */
+    void setNativeInstrumentCode(const std::string& nativeInstrumentCode);
 
     /**
      * @brief 获取投资单元代码。
@@ -587,6 +601,132 @@ public:
     void setSettlementId(int settlementId) noexcept;
 
     /**
+     * @brief 获取组合持仓量。
+     *
+     * @return 组合持仓量。
+     */
+    int combinationVolume() const noexcept;
+
+    /**
+     * @brief 设置组合持仓量。
+     *
+     * @param combinationVolume 组合持仓量。
+     */
+    void setCombinationVolume(int combinationVolume) noexcept;
+
+    /**
+     * @brief 获取组合多头冻结量。
+     *
+     * @return 组合多头冻结量。
+     */
+    int combinationLongFrozen() const noexcept;
+
+    /**
+     * @brief 设置组合多头冻结量。
+     *
+     * @param combinationLongFrozen 组合多头冻结量。
+     */
+    void setCombinationLongFrozen(int combinationLongFrozen) noexcept;
+
+    /**
+     * @brief 获取组合空头冻结量。
+     *
+     * @return 组合空头冻结量。
+     */
+    int combinationShortFrozen() const noexcept;
+
+    /**
+     * @brief 设置组合空头冻结量。
+     *
+     * @param combinationShortFrozen 组合空头冻结量。
+     */
+    void setCombinationShortFrozen(int combinationShortFrozen) noexcept;
+
+    /**
+     * @brief 获取行权冻结量。
+     *
+     * @return 行权冻结量。
+     */
+    int strikeFrozen() const noexcept;
+
+    /**
+     * @brief 设置行权冻结量。
+     *
+     * @param strikeFrozen 行权冻结量。
+     */
+    void setStrikeFrozen(int strikeFrozen) noexcept;
+
+    /**
+     * @brief 获取行权冻结金额。
+     *
+     * @return 行权冻结金额，未提供时为 NaN。
+     */
+    double strikeFrozenAmount() const noexcept;
+
+    /**
+     * @brief 设置行权冻结金额。
+     *
+     * @param strikeFrozenAmount 行权冻结金额。
+     */
+    void setStrikeFrozenAmount(double strikeFrozenAmount) noexcept;
+
+    /**
+     * @brief 获取放弃行权冻结量。
+     *
+     * @return 放弃行权冻结量。
+     */
+    int abandonFrozen() const noexcept;
+
+    /**
+     * @brief 设置放弃行权冻结量。
+     *
+     * @param abandonFrozen 放弃行权冻结量。
+     */
+    void setAbandonFrozen(int abandonFrozen) noexcept;
+
+    /**
+     * @brief 获取昨仓行权冻结量。
+     *
+     * @return 昨仓行权冻结量。
+     */
+    int yesterdayStrikeFrozen() const noexcept;
+
+    /**
+     * @brief 设置昨仓行权冻结量。
+     *
+     * @param yesterdayStrikeFrozen 昨仓行权冻结量。
+     */
+    void setYesterdayStrikeFrozen(int yesterdayStrikeFrozen) noexcept;
+
+    /**
+     * @brief 获取TAS持仓量。
+     *
+     * @return TAS持仓量。
+     */
+    int tasVolume() const noexcept;
+
+    /**
+     * @brief 设置TAS持仓量。
+     *
+     * @param tasVolume TAS持仓量。
+     */
+    void setTasVolume(int tasVolume) noexcept;
+
+    /**
+     * @brief 获取TAS持仓成本。
+     *
+     * @return TAS持仓成本，未提供时为 NaN。
+     */
+    double tasPositionCost() const noexcept;
+
+    /**
+     * @brief 设置TAS持仓成本。
+     *
+     * @param tasPositionCost TAS持仓成本。
+     */
+    void setTasPositionCost(double tasPositionCost) noexcept;
+
+    /**
      * @brief 检查标识、持仓分类、交易日和数量金额，允许持仓为零及盈亏为负。
      *
      * @return 必填资料完整且已填数值有效时为真。
@@ -738,6 +878,7 @@ private:
     std::string m_investorId;                  ///< 投资者代码
     std::string m_exchangeCode;                ///< 交易所编码
     std::string m_instrumentCode;              ///< 标准合约编码
+    std::string m_nativeInstrumentCode;        ///< 原生合约编码
     std::string m_investUnitId;                ///< 投资单元代码
 
     Aster::PositionDirection m_direction;      ///< 持仓方向
@@ -783,4 +924,14 @@ private:
 
     AsterDate m_tradingDate;                   ///< 交易日
     int m_settlementId;                        ///< 结算编号
+
+    int m_combinationVolume; ///< 组合持仓量。
+    int m_combinationLongFrozen; ///< 组合多头冻结量。
+    int m_combinationShortFrozen; ///< 组合空头冻结量。
+    int m_strikeFrozen; ///< 行权冻结量。
+    double m_strikeFrozenAmount; ///< 行权冻结金额。
+    int m_abandonFrozen; ///< 放弃行权冻结量。
+    int m_yesterdayStrikeFrozen; ///< 昨仓行权冻结量。
+    int m_tasVolume; ///< TAS持仓量。
+    double m_tasPositionCost; ///< TAS持仓成本。
 };

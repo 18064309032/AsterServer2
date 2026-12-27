@@ -199,6 +199,48 @@ public:
     void setCloseTodayRatioByVolume(double closeTodayRatioByVolume) noexcept;
 
     /**
+     * @brief 获取柜台原生合约代码。
+     *
+     * @return 由对象持有的只读引用。
+     */
+    const std::string& nativeInstrumentCode() const noexcept;
+
+    /**
+     * @brief 设置柜台原生合约代码。
+     *
+     * @param nativeInstrumentCode 柜台原生合约代码，按值复制。
+     */
+    void setNativeInstrumentCode(const std::string& nativeInstrumentCode);
+
+    /**
+     * @brief 获取行权按金额手续费率。
+     *
+     * @return 行权按金额手续费率，未提供时为 NaN。
+     */
+    double strikeRatioByMoney() const noexcept;
+
+    /**
+     * @brief 设置行权按金额手续费率。
+     *
+     * @param strikeRatioByMoney 行权按金额手续费率。
+     */
+    void setStrikeRatioByMoney(double strikeRatioByMoney) noexcept;
+
+    /**
+     * @brief 获取行权每手手续费。
+     *
+     * @return 行权每手手续费，未提供时为 NaN。
+     */
+    double strikeRatioByVolume() const noexcept;
+
+    /**
+     * @brief 设置行权每手手续费。
+     *
+     * @param strikeRatioByVolume 行权每手手续费。
+     */
+    void setStrikeRatioByVolume(double strikeRatioByVolume) noexcept;
+
+    /**
      * @brief 六个分量需为有限非负数，零表示明确免收该分量。全体范围可省略投资者编号。
      *
      * @return 字段满足上述条件时为真。
@@ -254,4 +296,8 @@ private:
 
     double m_closeTodayRatioByMoney;                   ///< 平今按金额手续费率
     double m_closeTodayRatioByVolume;                  ///< 平今每手手续费
+
+    std::string m_nativeInstrumentCode; ///< 柜台原生合约代码。
+    double m_strikeRatioByMoney; ///< 行权按金额手续费率。
+    double m_strikeRatioByVolume; ///< 行权每手手续费。
 };

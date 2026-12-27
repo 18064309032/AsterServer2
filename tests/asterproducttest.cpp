@@ -50,6 +50,57 @@ int main()
         name.clear();
         currency.clear();
     }
+    {
+        AsterProduct extra = product;
+        extra.setTradingHours(AsterTradingHours());
+        if (!extra.hasValidDefinition() ||
+            extra.isValid())
+        {
+            std::cerr << "柜台资料和交易时间校验混淆\n";
+            return 1;
+        }
+        extra.setTradingHours(product.tradingHours());
+        extra.setExchangeProductCode("X1");
+        extra.setMultiplier(2);
+        extra.setPriceTick(0.5);
+        extra.setMinMarketOrderVolume(2);
+        extra.setMaxMarketOrderVolume(2);
+        extra.setMinLimitOrderVolume(2);
+        extra.setMaxLimitOrderVolume(2);
+        extra.setPositionType(AsterProduct::PositionType::Net);
+        extra.setPositionDateType(AsterProduct::PositionDateType::UseHistory);
+        extra.setCloseDealType(AsterProduct::CloseDealType::Normal);
+        extra.setMortgageFundUseRange(AsterProduct::MortgageFundUseRange::Disabled);
+        extra.setUnderlyingMultiple(0.5);
+        extra.setOpenLimitControlLevel(AsterProduct::ControlLevel::Disabled);
+        extra.setOrderFrequencyControlLevel(AsterProduct::ControlLevel::Disabled);
+        if (!extra.isValid() ||
+            extra.exchangeProductCode() != "X1" ||
+            extra.multiplier() != 2 ||
+            extra.priceTick() != 0.5 ||
+            extra.minMarketOrderVolume() != 2 ||
+            extra.maxMarketOrderVolume() != 2 ||
+            extra.minLimitOrderVolume() != 2 ||
+            extra.maxLimitOrderVolume() != 2 ||
+            extra.positionType() != AsterProduct::PositionType::Net ||
+            extra.positionDateType() != AsterProduct::PositionDateType::UseHistory ||
+            extra.closeDealType() != AsterProduct::CloseDealType::Normal ||
+            extra.mortgageFundUseRange() != AsterProduct::MortgageFundUseRange::Disabled ||
+            extra.underlyingMultiple() != 0.5 ||
+            extra.openLimitControlLevel() != AsterProduct::ControlLevel::Disabled ||
+            extra.orderFrequencyControlLevel() != AsterProduct::ControlLevel::Disabled ||
+            extra == product)
+        {
+            std::cerr << "AsterProduct 扩展资料读取或校验失败\n";
+            return 1;
+        }
+        extra.setMaxMarketOrderVolume(1);
+        if (extra.isValid())
+        {
+            std::cerr << "AsterProduct 未拒绝无效扩展资料\n";
+            return 1;
+        }
+    }
     if (!product.isValid() || product.exchangeCode() != exchange || product.code() != "au" ||
         product.name() != "黄金" || product.type() != futures || product.currency() != "CNY" ||
         product.tradingHours() != hours || !product.tradingHours().isNightSession(AsterTime(1, 30)) ||

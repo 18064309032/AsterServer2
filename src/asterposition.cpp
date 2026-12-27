@@ -8,6 +8,7 @@ AsterPosition::AsterPosition()
     , m_investorId()
     , m_exchangeCode()
     , m_instrumentCode()
+    , m_nativeInstrumentCode()
     , m_investUnitId()
     , m_direction(Aster::PositionDirection::Unknown)
     , m_hedgeFlag(Aster::HedgeFlag::Unknown)
@@ -44,6 +45,15 @@ AsterPosition::AsterPosition()
     , m_settlementPrice(std::numeric_limits<double>::quiet_NaN())
     , m_tradingDate()
     , m_settlementId(0)
+    , m_combinationVolume(0)
+    , m_combinationLongFrozen(0)
+    , m_combinationShortFrozen(0)
+    , m_strikeFrozen(0)
+    , m_strikeFrozenAmount(std::numeric_limits<double>::quiet_NaN())
+    , m_abandonFrozen(0)
+    , m_yesterdayStrikeFrozen(0)
+    , m_tasVolume(0)
+    , m_tasPositionCost(std::numeric_limits<double>::quiet_NaN())
 {
 }
 
@@ -85,6 +95,16 @@ const std::string& AsterPosition::instrumentCode() const noexcept
 void AsterPosition::setInstrumentCode(const std::string& instrumentCode)
 {
     m_instrumentCode = instrumentCode;
+}
+
+const std::string& AsterPosition::nativeInstrumentCode() const noexcept
+{
+    return m_nativeInstrumentCode;
+}
+
+void AsterPosition::setNativeInstrumentCode(const std::string& nativeInstrumentCode)
+{
+    m_nativeInstrumentCode = nativeInstrumentCode;
 }
 
 const std::string& AsterPosition::investUnitId() const noexcept
@@ -447,9 +467,112 @@ void AsterPosition::setSettlementId(int settlementId) noexcept
     m_settlementId = settlementId;
 }
 
+int AsterPosition::combinationVolume() const noexcept
+{
+    return m_combinationVolume;
+}
+
+void AsterPosition::setCombinationVolume(int combinationVolume) noexcept
+{
+    m_combinationVolume = combinationVolume;
+}
+
+int AsterPosition::combinationLongFrozen() const noexcept
+{
+    return m_combinationLongFrozen;
+}
+
+void AsterPosition::setCombinationLongFrozen(int combinationLongFrozen) noexcept
+{
+    m_combinationLongFrozen = combinationLongFrozen;
+}
+
+int AsterPosition::combinationShortFrozen() const noexcept
+{
+    return m_combinationShortFrozen;
+}
+
+void AsterPosition::setCombinationShortFrozen(int combinationShortFrozen) noexcept
+{
+    m_combinationShortFrozen = combinationShortFrozen;
+}
+
+int AsterPosition::strikeFrozen() const noexcept
+{
+    return m_strikeFrozen;
+}
+
+void AsterPosition::setStrikeFrozen(int strikeFrozen) noexcept
+{
+    m_strikeFrozen = strikeFrozen;
+}
+
+double AsterPosition::strikeFrozenAmount() const noexcept
+{
+    return m_strikeFrozenAmount;
+}
+
+void AsterPosition::setStrikeFrozenAmount(double strikeFrozenAmount) noexcept
+{
+    m_strikeFrozenAmount = strikeFrozenAmount;
+}
+
+int AsterPosition::abandonFrozen() const noexcept
+{
+    return m_abandonFrozen;
+}
+
+void AsterPosition::setAbandonFrozen(int abandonFrozen) noexcept
+{
+    m_abandonFrozen = abandonFrozen;
+}
+
+int AsterPosition::yesterdayStrikeFrozen() const noexcept
+{
+    return m_yesterdayStrikeFrozen;
+}
+
+void AsterPosition::setYesterdayStrikeFrozen(int yesterdayStrikeFrozen) noexcept
+{
+    m_yesterdayStrikeFrozen = yesterdayStrikeFrozen;
+}
+
+int AsterPosition::tasVolume() const noexcept
+{
+    return m_tasVolume;
+}
+
+void AsterPosition::setTasVolume(int tasVolume) noexcept
+{
+    m_tasVolume = tasVolume;
+}
+
+double AsterPosition::tasPositionCost() const noexcept
+{
+    return m_tasPositionCost;
+}
+
+void AsterPosition::setTasPositionCost(double tasPositionCost) noexcept
+{
+    m_tasPositionCost = tasPositionCost;
+}
+
 bool AsterPosition::isValid() const noexcept
 {
+    if (m_combinationVolume < 0 ||
+        m_combinationLongFrozen < 0 ||
+        m_combinationShortFrozen < 0 ||
+        m_strikeFrozen < 0 ||
+        !isNonNegativeOrMissing(m_strikeFrozenAmount) ||
+        m_abandonFrozen < 0 ||
+        m_yesterdayStrikeFrozen < 0 ||
+        m_tasVolume < 0 ||
+        !isNonNegativeOrMissing(m_tasPositionCost))
+    {
+        return false;
+    }
     if (!isValidCode(m_brokerId) || !isValidCode(m_investorId) || !isValidCode(m_exchangeCode) ||
+        (!m_nativeInstrumentCode.empty() && !isValidCode(m_nativeInstrumentCode)) ||
         !isValidCode(m_instrumentCode) || (!m_investUnitId.empty() && !isValidCode(m_investUnitId)) ||
         !m_tradingDate.isValid() || m_settlementId < 0)
     {
@@ -495,7 +618,7 @@ bool AsterPosition::isValid() const noexcept
 bool AsterPosition::isEmpty() const noexcept
 {
     return m_brokerId.empty() && m_investorId.empty() && m_exchangeCode.empty() &&
-           m_instrumentCode.empty() && m_investUnitId.empty() &&
+           m_instrumentCode.empty() && m_nativeInstrumentCode.empty() && m_investUnitId.empty() &&
            m_direction == Aster::PositionDirection::Unknown && m_hedgeFlag == Aster::HedgeFlag::Unknown &&
            m_positionDate == AsterPosition::DateType::Unknown && m_volume == 0 && m_yesterdayVolume == 0 &&
            m_todayVolume == 0 && m_openVolume == 0 && m_closeVolume == 0 && m_longFrozen == 0 &&
@@ -507,7 +630,16 @@ bool AsterPosition::isEmpty() const noexcept
            std::isnan(m_marginRateByVolume) && std::isnan(m_cashIn) && std::isnan(m_commission) &&
            std::isnan(m_closeProfit) && std::isnan(m_positionProfit) && std::isnan(m_closeProfitByDate) &&
            std::isnan(m_closeProfitByTrade) && std::isnan(m_previousSettlementPrice) &&
-           std::isnan(m_settlementPrice) && m_tradingDate.isNull() && m_settlementId == 0;
+           std::isnan(m_settlementPrice) && m_tradingDate.isNull() && m_settlementId == 0 &&
+           m_combinationVolume == 0 &&
+           m_combinationLongFrozen == 0 &&
+           m_combinationShortFrozen == 0 &&
+           m_strikeFrozen == 0 &&
+           std::isnan(m_strikeFrozenAmount) &&
+           m_abandonFrozen == 0 &&
+           m_yesterdayStrikeFrozen == 0 &&
+           m_tasVolume == 0 &&
+           std::isnan(m_tasPositionCost);
 }
 
 bool AsterPosition::isLong() const noexcept

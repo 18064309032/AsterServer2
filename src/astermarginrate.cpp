@@ -16,6 +16,7 @@ AsterMarginRate::AsterMarginRate()
     , m_shortMarginRatioByMoney(std::numeric_limits<double>::quiet_NaN())
     , m_shortMarginRatioByVolume(std::numeric_limits<double>::quiet_NaN())
     , m_relative(false)
+    , m_nativeInstrumentCode()
 {
 }
 
@@ -139,9 +140,24 @@ void AsterMarginRate::setRelative(bool relative) noexcept
     m_relative = relative;
 }
 
+const std::string& AsterMarginRate::nativeInstrumentCode() const noexcept
+{
+    return m_nativeInstrumentCode;
+}
+
+void AsterMarginRate::setNativeInstrumentCode(const std::string& nativeInstrumentCode)
+{
+    m_nativeInstrumentCode = nativeInstrumentCode;
+}
+
 bool AsterMarginRate::isValid() const noexcept
 {
-    if (!isValidCode(m_brokerId) || !isValidCode(m_instrumentCode) ||
+    if ((!m_nativeInstrumentCode.empty() && !isValidCode(m_nativeInstrumentCode)))
+    {
+        return false;
+    }
+    if (!isValidCode(m_brokerId) || (m_instrumentCode.empty() && m_nativeInstrumentCode.empty()) ||
+        (!m_instrumentCode.empty() && !isValidCode(m_instrumentCode)) ||
         (!m_exchangeCode.empty() && !isValidCode(m_exchangeCode)) ||
         (!m_investUnitId.empty() && !isValidCode(m_investUnitId)) ||
         m_investorRange <= Aster::InvestorRange::Unknown || m_investorRange > Aster::InvestorRange::Single ||
@@ -160,7 +176,8 @@ bool AsterMarginRate::isEmpty() const noexcept
            m_instrumentCode.empty() && m_investorRange == Aster::InvestorRange::Unknown &&
            m_hedgeFlag == Aster::HedgeFlag::Unknown && std::isnan(m_longMarginRatioByMoney) &&
            std::isnan(m_longMarginRatioByVolume) && std::isnan(m_shortMarginRatioByMoney) &&
-           std::isnan(m_shortMarginRatioByVolume) && !m_relative;
+           std::isnan(m_shortMarginRatioByVolume) && !m_relative &&
+           m_nativeInstrumentCode.empty();
 }
 
 void AsterMarginRate::clear()

@@ -35,6 +35,12 @@ AsterTick::AsterTick()
     , m_ask3()
     , m_ask4()
     , m_ask5()
+    , m_exchangeCode()
+    , m_exchangeInstrumentCode()
+    , m_previousDelta(std::numeric_limits<double>::quiet_NaN())
+    , m_currentDelta(std::numeric_limits<double>::quiet_NaN())
+    , m_bandingUpperPrice(std::numeric_limits<double>::quiet_NaN())
+    , m_bandingLowerPrice(std::numeric_limits<double>::quiet_NaN())
 {
 }
 
@@ -338,8 +344,77 @@ void AsterTick::setAsk5(const AsterPriceLevel& level) noexcept
     m_ask5 = level;
 }
 
+const std::string& AsterTick::exchangeCode() const noexcept
+{
+    return m_exchangeCode;
+}
+
+void AsterTick::setExchangeCode(const std::string& exchangeCode)
+{
+    m_exchangeCode = exchangeCode;
+}
+
+const std::string& AsterTick::exchangeInstrumentCode() const noexcept
+{
+    return m_exchangeInstrumentCode;
+}
+
+void AsterTick::setExchangeInstrumentCode(const std::string& exchangeInstrumentCode)
+{
+    m_exchangeInstrumentCode = exchangeInstrumentCode;
+}
+
+double AsterTick::previousDelta() const noexcept
+{
+    return m_previousDelta;
+}
+
+void AsterTick::setPreviousDelta(double previousDelta) noexcept
+{
+    m_previousDelta = previousDelta;
+}
+
+double AsterTick::currentDelta() const noexcept
+{
+    return m_currentDelta;
+}
+
+void AsterTick::setCurrentDelta(double currentDelta) noexcept
+{
+    m_currentDelta = currentDelta;
+}
+
+double AsterTick::bandingUpperPrice() const noexcept
+{
+    return m_bandingUpperPrice;
+}
+
+void AsterTick::setBandingUpperPrice(double bandingUpperPrice) noexcept
+{
+    m_bandingUpperPrice = bandingUpperPrice;
+}
+
+double AsterTick::bandingLowerPrice() const noexcept
+{
+    return m_bandingLowerPrice;
+}
+
+void AsterTick::setBandingLowerPrice(double bandingLowerPrice) noexcept
+{
+    m_bandingLowerPrice = bandingLowerPrice;
+}
+
 bool AsterTick::isValid() const noexcept
 {
+    if (!hasValidCodeCharacters(m_exchangeCode) ||
+        !hasValidCodeCharacters(m_exchangeInstrumentCode) ||
+        std::isinf(m_previousDelta) ||
+        std::isinf(m_currentDelta) ||
+        (!std::isnan(m_bandingUpperPrice) && !isPrice(m_bandingUpperPrice)) ||
+        (!std::isnan(m_bandingLowerPrice) && !isPrice(m_bandingLowerPrice)))
+    {
+        return false;
+    }
     if ((m_instrumentCode.empty() && m_nativeInstrumentCode.empty()) ||
         !hasValidCodeCharacters(m_instrumentCode) || !hasValidCodeCharacters(m_nativeInstrumentCode))
     {
@@ -409,7 +484,13 @@ bool AsterTick::isEmpty() const noexcept
            m_ask2.isEmpty() &&
            m_ask3.isEmpty() &&
            m_ask4.isEmpty() &&
-           m_ask5.isEmpty();
+           m_ask5.isEmpty() &&
+           m_exchangeCode.empty() &&
+           m_exchangeInstrumentCode.empty() &&
+           std::isnan(m_previousDelta) &&
+           std::isnan(m_currentDelta) &&
+           std::isnan(m_bandingUpperPrice) &&
+           std::isnan(m_bandingLowerPrice);
 }
 
 bool AsterTick::hasBid() const noexcept

@@ -8,6 +8,7 @@ AsterPositionDetail::AsterPositionDetail()
     , m_investorId()
     , m_exchangeCode()
     , m_instrumentCode()
+    , m_nativeInstrumentCode()
     , m_investUnitId()
     , m_combinationInstrumentCode()
     , m_tradeId()
@@ -74,6 +75,16 @@ const std::string& AsterPositionDetail::instrumentCode() const noexcept
 void AsterPositionDetail::setInstrumentCode(const std::string& instrumentCode)
 {
     m_instrumentCode = instrumentCode;
+}
+
+const std::string& AsterPositionDetail::nativeInstrumentCode() const noexcept
+{
+    return m_nativeInstrumentCode;
+}
+
+void AsterPositionDetail::setNativeInstrumentCode(const std::string& nativeInstrumentCode)
+{
+    m_nativeInstrumentCode = nativeInstrumentCode;
 }
 
 const std::string& AsterPositionDetail::investUnitId() const noexcept
@@ -329,6 +340,7 @@ void AsterPositionDetail::setSettlementId(int settlementId) noexcept
 bool AsterPositionDetail::isValid() const noexcept
 {
     if (!isValidCode(m_brokerId) || !isValidCode(m_investorId) || !isValidCode(m_exchangeCode) ||
+        (!m_nativeInstrumentCode.empty() && !isValidCode(m_nativeInstrumentCode)) ||
         !isValidCode(m_instrumentCode) || (!m_investUnitId.empty() && !isValidCode(m_investUnitId)) ||
         !hasText(m_tradeId) || (!m_combinationInstrumentCode.empty() && !hasText(m_combinationInstrumentCode)))
     {
@@ -359,7 +371,8 @@ bool AsterPositionDetail::isValid() const noexcept
 bool AsterPositionDetail::isEmpty() const noexcept
 {
     return m_brokerId.empty() && m_investorId.empty() && m_exchangeCode.empty() &&
-           m_instrumentCode.empty() && m_investUnitId.empty() && m_combinationInstrumentCode.empty() &&
+           m_instrumentCode.empty() && m_nativeInstrumentCode.empty() && m_investUnitId.empty() &&
+           m_combinationInstrumentCode.empty() &&
            m_tradeId.empty() && m_direction == Aster::Direction::Unknown &&
            m_hedgeFlag == Aster::HedgeFlag::Unknown && m_tradeType == Aster::TradeType::Unknown &&
            m_specialPositionType == AsterPositionDetail::SpecialType::Unknown && m_openDate.isNull() &&

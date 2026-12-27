@@ -23,6 +23,7 @@ int main()
     detail.setInvestorId("100001");
     detail.setExchangeCode("CZCE");
     detail.setInstrumentCode("MA2705");
+    detail.setNativeInstrumentCode("MA705");
     detail.setInvestUnitId("unit");
     detail.setCombinationInstrumentCode("SPD MA705&MA709");
     detail.setTradeId(" 000001");
@@ -53,6 +54,7 @@ int main()
         detail.investorId() != "100001" ||
         detail.exchangeCode() != "CZCE" ||
         detail.instrumentCode() != "MA2705" ||
+        detail.nativeInstrumentCode() != "MA705" ||
         detail.investUnitId() != "unit" ||
         detail.combinationInstrumentCode() != "SPD MA705&MA709" ||
         detail.tradeId() != " 000001" ||
@@ -135,6 +137,19 @@ int main()
         return 1;
     }
     detail = original;
+    detail.setNativeInstrumentCode("");
+    if (!detail.isValid())
+    {
+        std::cerr << "原生合约编码缺省时应允许使用标准编码\n";
+        return 1;
+    }
+    detail.setNativeInstrumentCode("MA 705");
+    if (detail.isValid())
+    {
+        std::cerr << "未识别含空格的原生合约编码\n";
+        return 1;
+    }
+    detail.setNativeInstrumentCode("MA705");
     detail.setInstrumentCode("MA 2705");
     if (detail.isValid())
     {
@@ -222,6 +237,19 @@ int main()
     if (!detail.isEmpty() || detail.isValid() || !std::isnan(detail.margin()) || !original.isValid())
     {
         std::cerr << "明细清空或副本独立性错误\n";
+        return 1;
+    }
+
+    detail.setNativeInstrumentCode("MA705");
+    if (detail.isEmpty() || detail.isValid())
+    {
+        std::cerr << "仅设置 nativeInstrumentCode 时应非空且不完整\n";
+        return 1;
+    }
+    detail.clear();
+    if (!detail.isEmpty())
+    {
+        std::cerr << "清空后仍有回报字段残留\n";
         return 1;
     }
     return 0;

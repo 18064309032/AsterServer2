@@ -21,6 +21,28 @@ int main()
     item.setBidOffsetFlag(Aster::OffsetFlag::Open);
     item.setAskHedgeFlag(Aster::HedgeFlag::Speculation);
     item.setBidHedgeFlag(Aster::HedgeFlag::Speculation);
+    {
+        AsterQuoteRequest extra = item;
+        extra.setSessionRequestSequence(2);
+        if (!extra.isValid() ||
+            extra.sessionRequestSequence() != 2)
+        {
+            std::cerr << "AsterQuoteRequest 扩展资料读取或校验失败\n";
+            return 1;
+        }
+        extra.setSessionRequestSequence(-1);
+        if (extra.isValid())
+        {
+            std::cerr << "AsterQuoteRequest 未拒绝无效扩展资料\n";
+            return 1;
+        }
+        extra.clear();
+        if (!extra.isEmpty())
+        {
+            std::cerr << "AsterQuoteRequest 重置后仍有扩展字段\n";
+            return 1;
+        }
+    }
     if (item.isEmpty() || !item.isValid())
     {
         std::cerr << "有效参数被拒绝\n";

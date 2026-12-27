@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <string>
 
 #include <ThostFtdcTraderApi.h>
@@ -8,6 +9,7 @@
 #include "asterbanktransferrequest.h"
 #include "asterbatchorderaction.h"
 #include "astercombinationrequest.h"
+#include "astererror.h"
 #include "asterexecorderaction.h"
 #include "asterexecorderrequest.h"
 #include "asterfrontinfo.h"
@@ -24,7 +26,12 @@
 #include "astertime.h"
 #include "asterusersysteminfo.h"
 
-/** @brief 管理交易接口生命周期并向 CTP 提交交易和查询请求。 */
+class AsterEventEngine;
+
+/**
+ * @brief 封装 CTP 交易请求并接收原生回调。主线程管理会话，SDK 线程仅转换和投递快照。
+ * 由事件引擎投递交易接入事件，释放实例不会取消已入队的回报。标准合约编码由交易引擎按原生编码和资料映射。
+ */
 class AsterTdApi : private CThostFtdcTraderSpi
 {
 public:
@@ -38,8 +45,12 @@ public:
     };
 
 public:
-    /** @brief 创建未启动的交易接口。 */
-    AsterTdApi();
+    /**
+     * @brief 创建尚未启动的交易接口。
+     *
+     * @param eventEngine 借用的非空事件引擎，须比交易接口存活更久。
+     */
+    explicit AsterTdApi(AsterEventEngine* eventEngine);
 
     /** @brief 释放交易接口。 */
     ~AsterTdApi();
@@ -1238,11 +1249,1592 @@ public:
      */
     AsterError queryInvestorPortfolioSettings(const std::string& exchangeCode = std::string());
 
+protected:
+    /**
+     * @brief 发布前置连接。
+     */
+    void OnFrontConnected() override;
+
+    /**
+     * @brief 发布前置断开。
+     *
+     * @param reason 断线原因码。
+     */
+    void OnFrontDisconnected(int reason) override;
+
+    /**
+     * @brief 发布心跳告警。
+     *
+     * @param seconds 距上次接收报文的秒数。
+     */
+    void OnHeartBeatWarning(int seconds) override;
+
+    /**
+     * @brief 发布客户端认证响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspAuthenticate(
+        CThostFtdcRspAuthenticateField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 发布登录会话。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspUserLogin(
+        CThostFtdcRspUserLoginField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 发布登出响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspUserLogout(
+        CThostFtdcUserLogoutField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 发布通用错误。
+     *
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspError(CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 发布结算确认响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspSettlementInfoConfirm(
+        CThostFtdcSettlementInfoConfirmField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 发布结算单原始片段。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQrySettlementInfo(
+        CThostFtdcSettlementInfoField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 发布结算确认查询结果。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQrySettlementInfoConfirm(
+        CThostFtdcSettlementInfoConfirmField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 发布委托查询结果。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryOrder(CThostFtdcOrderField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 发布成交查询结果。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryTrade(CThostFtdcTradeField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 发布持仓查询结果。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryInvestorPosition(
+        CThostFtdcInvestorPositionField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 发布资金查询结果。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryTradingAccount(
+        CThostFtdcTradingAccountField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 发布持仓明细查询结果。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryInvestorPositionDetail(
+        CThostFtdcInvestorPositionDetailField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 发布报单请求响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspOrderInsert(
+        CThostFtdcInputOrderField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 发布撤改单请求响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspOrderAction(
+        CThostFtdcInputOrderActionField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 发布委托状态通知。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     */
+    void OnRtnOrder(CThostFtdcOrderField* record) override;
+
+    /**
+     * @brief 发布成交通知。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     */
+    void OnRtnTrade(CThostFtdcTradeField* record) override;
+
+    /**
+     * @brief 发布报单异步错误。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     */
+    void OnErrRtnOrderInsert(CThostFtdcInputOrderField* record, CThostFtdcRspInfoField* info) override;
+
+    /**
+     * @brief 发布撤改单异步错误。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     */
+    void OnErrRtnOrderAction(CThostFtdcOrderActionField* record, CThostFtdcRspInfoField* info) override;
+
+    /**
+     * @brief 用户口令更新请求响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspUserPasswordUpdate(
+        CThostFtdcUserPasswordUpdateField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 资金账户口令更新请求响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspTradingAccountPasswordUpdate(
+        CThostFtdcTradingAccountPasswordUpdateField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 查询用户当前支持的认证模式的回复。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspUserAuthMethod(
+        CThostFtdcRspUserAuthMethodField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 获取图形验证码请求的回复。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspGenUserCaptcha(
+        CThostFtdcRspGenUserCaptchaField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 获取短信验证码请求的回复。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspGenUserText(
+        CThostFtdcRspGenUserTextField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 预埋单录入请求响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspParkedOrderInsert(
+        CThostFtdcParkedOrderField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 预埋撤单录入请求响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspParkedOrderAction(
+        CThostFtdcParkedOrderActionField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 查询最大报单数量响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryMaxOrderVolume(
+        CThostFtdcQryMaxOrderVolumeField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 删除预埋单响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspRemoveParkedOrder(
+        CThostFtdcRemoveParkedOrderField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 删除预埋撤单响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspRemoveParkedOrderAction(
+        CThostFtdcRemoveParkedOrderActionField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 执行宣告录入请求响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspExecOrderInsert(
+        CThostFtdcInputExecOrderField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 执行宣告操作请求响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspExecOrderAction(
+        CThostFtdcInputExecOrderActionField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 询价录入请求响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspForQuoteInsert(
+        CThostFtdcInputForQuoteField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 报价录入请求响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQuoteInsert(
+        CThostFtdcInputQuoteField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 报价操作请求响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQuoteAction(
+        CThostFtdcInputQuoteActionField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 批量报单操作请求响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspBatchOrderAction(
+        CThostFtdcInputBatchOrderActionField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 期权自对冲录入请求响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspOptionSelfCloseInsert(
+        CThostFtdcInputOptionSelfCloseField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 期权自对冲操作请求响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspOptionSelfCloseAction(
+        CThostFtdcInputOptionSelfCloseActionField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 申请组合录入请求响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspCombActionInsert(
+        CThostFtdcInputCombActionField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询投资者响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryInvestor(
+        CThostFtdcInvestorField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询交易编码响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryTradingCode(
+        CThostFtdcTradingCodeField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询合约保证金率响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryInstrumentMarginRate(
+        CThostFtdcInstrumentMarginRateField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询合约手续费率响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryInstrumentCommissionRate(
+        CThostFtdcInstrumentCommissionRateField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询交易所响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryExchange(
+        CThostFtdcExchangeField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询产品响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryProduct(
+        CThostFtdcProductField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询合约响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryInstrument(
+        CThostFtdcInstrumentField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询行情响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryDepthMarketData(
+        CThostFtdcDepthMarketDataField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询交易员报盘机响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryTraderOffer(
+        CThostFtdcTraderOfferField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询转帐银行响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryTransferBank(
+        CThostFtdcTransferBankField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询客户通知响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryNotice(
+        CThostFtdcNoticeField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询投资者持仓明细响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryInvestorPositionCombineDetail(
+        CThostFtdcInvestorPositionCombineDetailField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 查询保证金监管系统经纪公司资金账户密钥响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryCFMMCTradingAccountKey(
+        CThostFtdcCFMMCTradingAccountKeyField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询仓单折抵信息响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryEWarrantOffset(
+        CThostFtdcEWarrantOffsetField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询投资者品种/跨品种保证金响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryInvestorProductGroupMargin(
+        CThostFtdcInvestorProductGroupMarginField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询交易所保证金率响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryExchangeMarginRate(
+        CThostFtdcExchangeMarginRateField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询交易所调整保证金率响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryExchangeMarginRateAdjust(
+        CThostFtdcExchangeMarginRateAdjustField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询汇率响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryExchangeRate(
+        CThostFtdcExchangeRateField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询二级代理操作员银期权限响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQrySecAgentACIDMap(
+        CThostFtdcSecAgentACIDMapField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询产品报价汇率。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryProductExchRate(
+        CThostFtdcProductExchRateField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询产品组。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryProductGroup(
+        CThostFtdcProductGroupField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询做市商合约手续费率响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryMMInstrumentCommissionRate(
+        CThostFtdcMMInstrumentCommissionRateField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询做市商期权合约手续费响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryMMOptionInstrCommRate(
+        CThostFtdcMMOptionInstrCommRateField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询报单手续费响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryInstrumentOrderCommRate(
+        CThostFtdcInstrumentOrderCommRateField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询资金账户响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQrySecAgentTradingAccount(
+        CThostFtdcTradingAccountField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询二级代理商资金校验模式响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQrySecAgentCheckMode(
+        CThostFtdcSecAgentCheckModeField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询二级代理商信息响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQrySecAgentTradeInfo(
+        CThostFtdcSecAgentTradeInfoField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询期权交易成本响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryOptionInstrTradeCost(
+        CThostFtdcOptionInstrTradeCostField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询期权合约手续费响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryOptionInstrCommRate(
+        CThostFtdcOptionInstrCommRateField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询执行宣告响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryExecOrder(
+        CThostFtdcExecOrderField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询询价响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryForQuote(
+        CThostFtdcForQuoteField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询报价响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryQuote(
+        CThostFtdcQuoteField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询期权自对冲响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryOptionSelfClose(
+        CThostFtdcOptionSelfCloseField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询投资单元响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryInvestUnit(
+        CThostFtdcInvestUnitField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询组合合约安全系数响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryCombInstrumentGuard(
+        CThostFtdcCombInstrumentGuardField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询申请组合响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryCombAction(
+        CThostFtdcCombActionField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询转帐流水响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryTransferSerial(
+        CThostFtdcTransferSerialField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询银期签约关系响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryAccountregister(
+        CThostFtdcAccountregisterField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 合约交易状态通知。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     */
+    void OnRtnInstrumentStatus(CThostFtdcInstrumentStatusField* record) override;
+
+    /**
+     * @brief 交易所公告通知。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     */
+    void OnRtnBulletin(CThostFtdcBulletinField* record) override;
+
+    /**
+     * @brief 交易通知。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     */
+    void OnRtnTradingNotice(CThostFtdcTradingNoticeInfoField* record) override;
+
+    /**
+     * @brief 提示条件单校验错误。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     */
+    void OnRtnErrorConditionalOrder(CThostFtdcErrorConditionalOrderField* record) override;
+
+    /**
+     * @brief 执行宣告通知。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     */
+    void OnRtnExecOrder(CThostFtdcExecOrderField* record) override;
+
+    /**
+     * @brief 执行宣告录入错误回报。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     */
+    void OnErrRtnExecOrderInsert(CThostFtdcInputExecOrderField* record, CThostFtdcRspInfoField* info) override;
+
+    /**
+     * @brief 执行宣告操作错误回报。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     */
+    void OnErrRtnExecOrderAction(CThostFtdcExecOrderActionField* record, CThostFtdcRspInfoField* info) override;
+
+    /**
+     * @brief 询价录入错误回报。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     */
+    void OnErrRtnForQuoteInsert(CThostFtdcInputForQuoteField* record, CThostFtdcRspInfoField* info) override;
+
+    /**
+     * @brief 报价通知。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     */
+    void OnRtnQuote(CThostFtdcQuoteField* record) override;
+
+    /**
+     * @brief 报价录入错误回报。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     */
+    void OnErrRtnQuoteInsert(CThostFtdcInputQuoteField* record, CThostFtdcRspInfoField* info) override;
+
+    /**
+     * @brief 报价操作错误回报。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     */
+    void OnErrRtnQuoteAction(CThostFtdcQuoteActionField* record, CThostFtdcRspInfoField* info) override;
+
+    /**
+     * @brief 询价通知。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     */
+    void OnRtnForQuoteRsp(CThostFtdcForQuoteRspField* record) override;
+
+    /**
+     * @brief 保证金监控中心用户令牌。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     */
+    void OnRtnCFMMCTradingAccountToken(CThostFtdcCFMMCTradingAccountTokenField* record) override;
+
+    /**
+     * @brief 批量报单操作错误回报。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     */
+    void OnErrRtnBatchOrderAction(CThostFtdcBatchOrderActionField* record, CThostFtdcRspInfoField* info) override;
+
+    /**
+     * @brief 期权自对冲通知。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     */
+    void OnRtnOptionSelfClose(CThostFtdcOptionSelfCloseField* record) override;
+
+    /**
+     * @brief 期权自对冲录入错误回报。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     */
+    void OnErrRtnOptionSelfCloseInsert(
+        CThostFtdcInputOptionSelfCloseField* record, CThostFtdcRspInfoField* info) override;
+
+    /**
+     * @brief 期权自对冲操作错误回报。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     */
+    void OnErrRtnOptionSelfCloseAction(
+        CThostFtdcOptionSelfCloseActionField* record, CThostFtdcRspInfoField* info) override;
+
+    /**
+     * @brief 申请组合通知。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     */
+    void OnRtnCombAction(CThostFtdcCombActionField* record) override;
+
+    /**
+     * @brief 申请组合录入错误回报。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     */
+    void OnErrRtnCombActionInsert(CThostFtdcInputCombActionField* record, CThostFtdcRspInfoField* info) override;
+
+    /**
+     * @brief 请求查询签约银行响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryContractBank(
+        CThostFtdcContractBankField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询预埋单响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryParkedOrder(
+        CThostFtdcParkedOrderField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询预埋撤单响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryParkedOrderAction(
+        CThostFtdcParkedOrderActionField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询交易通知响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryTradingNotice(
+        CThostFtdcTradingNoticeField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询经纪公司交易参数响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryBrokerTradingParams(
+        CThostFtdcBrokerTradingParamsField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询经纪公司交易算法响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryBrokerTradingAlgos(
+        CThostFtdcBrokerTradingAlgosField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求查询监控中心用户令牌。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQueryCFMMCTradingAccountToken(
+        CThostFtdcQueryCFMMCTradingAccountTokenField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 银行发起银行资金转期货通知。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     */
+    void OnRtnFromBankToFutureByBank(CThostFtdcRspTransferField* record) override;
+
+    /**
+     * @brief 银行发起期货资金转银行通知。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     */
+    void OnRtnFromFutureToBankByBank(CThostFtdcRspTransferField* record) override;
+
+    /**
+     * @brief 银行发起冲正银行转期货通知。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     */
+    void OnRtnRepealFromBankToFutureByBank(CThostFtdcRspRepealField* record) override;
+
+    /**
+     * @brief 银行发起冲正期货转银行通知。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     */
+    void OnRtnRepealFromFutureToBankByBank(CThostFtdcRspRepealField* record) override;
+
+    /**
+     * @brief 期货发起银行资金转期货通知。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     */
+    void OnRtnFromBankToFutureByFuture(CThostFtdcRspTransferField* record) override;
+
+    /**
+     * @brief 期货发起期货资金转银行通知。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     */
+    void OnRtnFromFutureToBankByFuture(CThostFtdcRspTransferField* record) override;
+
+    /**
+     * @brief 系统运行时期货端手工发起冲正银行转期货请求，银行处理完毕后报盘发回的通知。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     */
+    void OnRtnRepealFromBankToFutureByFutureManual(CThostFtdcRspRepealField* record) override;
+
+    /**
+     * @brief 系统运行时期货端手工发起冲正期货转银行请求，银行处理完毕后报盘发回的通知。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     */
+    void OnRtnRepealFromFutureToBankByFutureManual(CThostFtdcRspRepealField* record) override;
+
+    /**
+     * @brief 期货发起查询银行余额通知。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     */
+    void OnRtnQueryBankBalanceByFuture(CThostFtdcNotifyQueryAccountField* record) override;
+
+    /**
+     * @brief 期货发起银行资金转期货错误回报。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     */
+    void OnErrRtnBankToFutureByFuture(CThostFtdcReqTransferField* record, CThostFtdcRspInfoField* info) override;
+
+    /**
+     * @brief 期货发起期货资金转银行错误回报。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     */
+    void OnErrRtnFutureToBankByFuture(CThostFtdcReqTransferField* record, CThostFtdcRspInfoField* info) override;
+
+    /**
+     * @brief 系统运行时期货端手工发起冲正银行转期货错误回报。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     */
+    void OnErrRtnRepealBankToFutureByFutureManual(
+        CThostFtdcReqRepealField* record, CThostFtdcRspInfoField* info) override;
+
+    /**
+     * @brief 系统运行时期货端手工发起冲正期货转银行错误回报。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     */
+    void OnErrRtnRepealFutureToBankByFutureManual(
+        CThostFtdcReqRepealField* record, CThostFtdcRspInfoField* info) override;
+
+    /**
+     * @brief 期货发起查询银行余额错误回报。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     */
+    void OnErrRtnQueryBankBalanceByFuture(
+        CThostFtdcReqQueryAccountField* record, CThostFtdcRspInfoField* info) override;
+
+    /**
+     * @brief 期货发起冲正银行转期货请求，银行处理完毕后报盘发回的通知。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     */
+    void OnRtnRepealFromBankToFutureByFuture(CThostFtdcRspRepealField* record) override;
+
+    /**
+     * @brief 期货发起冲正期货转银行请求，银行处理完毕后报盘发回的通知。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     */
+    void OnRtnRepealFromFutureToBankByFuture(CThostFtdcRspRepealField* record) override;
+
+    /**
+     * @brief 期货发起银行资金转期货应答。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspFromBankToFutureByFuture(
+        CThostFtdcReqTransferField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 期货发起期货资金转银行应答。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspFromFutureToBankByFuture(
+        CThostFtdcReqTransferField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 期货发起查询银行余额应答。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQueryBankAccountMoneyByFuture(
+        CThostFtdcReqQueryAccountField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 银行发起银期开户通知。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     */
+    void OnRtnOpenAccountByBank(CThostFtdcOpenAccountField* record) override;
+
+    /**
+     * @brief 银行发起银期销户通知。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     */
+    void OnRtnCancelAccountByBank(CThostFtdcCancelAccountField* record) override;
+
+    /**
+     * @brief 银行发起变更银行账号通知。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     */
+    void OnRtnChangeAccountByBank(CThostFtdcChangeAccountField* record) override;
+
+    /**
+     * @brief 请求查询分类合约响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryClassifiedInstrument(
+        CThostFtdcInstrumentField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 请求组合优惠比例响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryCombPromotionParam(
+        CThostFtdcCombPromotionParamField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 投资者风险结算持仓查询响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryRiskSettleInvstPosition(
+        CThostFtdcRiskSettleInvstPositionField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 风险结算产品查询响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryRiskSettleProductStatus(
+        CThostFtdcRiskSettleProductStatusField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief SPBM期货合约参数查询响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQrySPBMFutureParameter(
+        CThostFtdcSPBMFutureParameterField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief SPBM期权合约参数查询响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQrySPBMOptionParameter(
+        CThostFtdcSPBMOptionParameterField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief SPBM品种内对锁仓折扣参数查询响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQrySPBMIntraParameter(
+        CThostFtdcSPBMIntraParameterField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief SPBM跨品种抵扣参数查询响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQrySPBMInterParameter(
+        CThostFtdcSPBMInterParameterField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief SPBM组合保证金套餐查询响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQrySPBMPortfDefinition(
+        CThostFtdcSPBMPortfDefinitionField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 投资者SPBM套餐选择查询响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQrySPBMInvestorPortfDef(
+        CThostFtdcSPBMInvestorPortfDefField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 投资者新型组合保证金系数查询响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryInvestorPortfMarginRatio(
+        CThostFtdcInvestorPortfMarginRatioField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 投资者产品SPBM明细查询响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryInvestorProdSPBMDetail(
+        CThostFtdcInvestorProdSPBMDetailField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 投资者商品组SPMM记录查询响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryInvestorCommoditySPMMMargin(
+        CThostFtdcInvestorCommoditySPMMMarginField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 投资者商品群SPMM记录查询响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryInvestorCommodityGroupSPMMMargin(
+        CThostFtdcInvestorCommodityGroupSPMMMarginField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief SPMM合约参数查询响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQrySPMMInstParam(
+        CThostFtdcSPMMInstParamField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief SPMM产品参数查询响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQrySPMMProductParam(
+        CThostFtdcSPMMProductParamField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief SPBM附加跨品种抵扣参数查询响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQrySPBMAddOnInterParameter(
+        CThostFtdcSPBMAddOnInterParameterField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief RCAMS产品组合信息查询响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryRCAMSCombProductInfo(
+        CThostFtdcRCAMSCombProductInfoField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief RCAMS同合约风险对冲参数查询响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryRCAMSInstrParameter(
+        CThostFtdcRCAMSInstrParameterField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief RCAMS品种内风险对冲参数查询响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryRCAMSIntraParameter(
+        CThostFtdcRCAMSIntraParameterField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief RCAMS跨品种风险折抵参数查询响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryRCAMSInterParameter(
+        CThostFtdcRCAMSInterParameterField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief RCAMS空头期权风险调整参数查询响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryRCAMSShortOptAdjustParam(
+        CThostFtdcRCAMSShortOptAdjustParamField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief RCAMS策略组合持仓查询响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryRCAMSInvestorCombPosition(
+        CThostFtdcRCAMSInvestorCombPositionField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 投资者品种RCAMS保证金查询响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryInvestorProdRCAMSMargin(
+        CThostFtdcInvestorProdRCAMSMarginField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief RULE合约保证金参数查询响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryRULEInstrParameter(
+        CThostFtdcRULEInstrParameterField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief RULE品种内对锁仓折扣参数查询响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryRULEIntraParameter(
+        CThostFtdcRULEIntraParameterField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief RULE跨品种抵扣参数查询响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryRULEInterParameter(
+        CThostFtdcRULEInterParameterField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 投资者产品RULE保证金查询响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryInvestorProdRULEMargin(
+        CThostFtdcInvestorProdRULEMarginField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+    /**
+     * @brief 投资者投资者新组保设置查询响应。
+     *
+     * @param record 柜台记录，仅在回调期间借用。
+     * @param info 柜台错误信息，可为空。
+     * @param requestId CTP 请求编号。
+     * @param isLast 是否最后一条响应。
+     */
+    void OnRspQryInvestorPortfSetting(
+        CThostFtdcInvestorPortfSettingField* record, CThostFtdcRspInfoField* info, int requestId, bool isLast) override;
+
+private:
+    /**
+     * @brief 按固定数组边界复制柜台字段，保留前导空格和原始字节。
+     *
+     * @param source 原生字符数组。
+     *
+     * @return 首个空字符前的字节，未终止时最多复制 N 字节。
+     */
+    template<std::size_t N>
+    static std::string field(const char (&source)[N]);
+
+    /**
+     * @brief 将柜台中文描述从 GBK 转为 UTF-8。
+     *
+     * @param source 原生描述字段。
+     *
+     * @return 空输入返回空串，解码失败返回空串。
+     */
+    template<std::size_t N>
+    static std::string decode(const char (&source)[N]);
+
+    /**
+     * @brief 提取柜台响应错误，不保留原生指针。
+     *
+     * @param info 可为空的错误信息。
+     *
+     * @return 无错误信息或错误码为零时返回成功。
+     */
+    static AsterError responseError(const CThostFtdcRspInfoField* info);
+
+    /**
+     * @brief 统一处理 CTP 浮点无效值。
+     *
+     * @param value 柜台数值。
+     *
+     * @return 非有限数及最大值哨兵转为 NaN。
+     */
+    static double number(double value);
+
 private:
     AsterTdApi(const AsterTdApi&) = delete;
     AsterTdApi& operator=(const AsterTdApi&) = delete;
 
 private:
+    AsterEventEngine* m_eventEngine; ///< 借用的主循环调度器。
     CThostFtdcTraderApi* m_api; ///< 由 Release 释放的交易实例。
     AsterTdConfig m_config; ///< 当前接入配置及最近一次提交成功的登录账户。
     int m_requestId; ///< 本实例的请求编号。
