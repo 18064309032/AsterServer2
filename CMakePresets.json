@@ -2,26 +2,54 @@
     "version": 6,
     "configurePresets": [
         {
-            "name": "windows",
-            "displayName": "Windows MSVC x64",
-            "generator": "Visual Studio 17 2022",
-            "architecture": "x64",
-            "binaryDir": "${sourceDir}/../AsterServer-Build",
-            "cacheVariables": {}
+            "name": "Debug",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/../AsterServer-Build/Debug",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "BUILD_TESTING": "ON"
+            }
+        },
+        {
+            "name": "Release",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/../AsterServer-Build/Release",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release",
+                "BUILD_TESTING": "OFF"
+            }
         }
     ],
     "buildPresets": [
         {
-            "name": "release",
-            "configurePreset": "windows",
-            "configuration": "Release",
-            "jobs": 20
+            "name": "Debug",
+            "configurePreset": "Debug"
         },
         {
-            "name": "debug",
-            "configurePreset": "windows",
-            "configuration": "Debug",
-            "jobs": 20
+            "name": "Release",
+            "configurePreset": "Release"
+        }
+    ],
+    "testPresets": [
+        {
+            "name": "Debug",
+            "configurePreset": "Debug",
+            "output": {
+                "outputOnFailure": true
+            },
+            "execution": {
+                "noTestsAction": "error"
+            }
+        },
+        {
+            "name": "Release",
+            "configurePreset": "Release",
+            "output": {
+                "outputOnFailure": true
+            },
+            "execution": {
+                "noTestsAction": "error"
+            }
         }
     ]
 }

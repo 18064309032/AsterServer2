@@ -1,247 +1,166 @@
 #pragma once
 
+#include <chrono>
 #include <compare>
 #include <cstdint>
 #include <string>
 #include <string_view>
 
-/**
- * @brief 毫秒精度的日内时间，不含日期或时区。午夜有效，无效值排在午夜之前。
- * 格式字段为 H/HH、h/hh、m/mm、s/ss、z/zzz 和 AP/ap。
- * 单引号包围字面量，两个连续单引号输出一个单引号。
- */
 class AsterTime
 {
 public:
     /**
-     * @brief 构造无效时间。
-     */
-    AsterTime() noexcept;
-
-    /**
-     * @brief 按 24 小时制构造，越界时无效。
+     * @brief 构造时刻，越界抛出 std::invalid_argument。
      *
-     * @param h 小时，0 至 23。
-     * @param m 分钟，0 至 59。
-     * @param s 秒，0 至 59。
-     * @param ms 毫秒，0 至 999。
+     * @param hour 小时。
+     * @param minute 分钟。
+     * @param second 秒。
+     * @param microsecond 秒内微秒数。
      */
-    AsterTime(int h, int m, int s = 0, int ms = 0) noexcept;
+    AsterTime(int hour, int minute, int second = 0, int microsecond = 0);
 
 public:
     /**
-     * @brief 检查时间状态。
+     * @brief 读取日内时刻分量。
      *
-     * @return 未设置或无效时为真。
+     * @return 小时。
      */
-    bool isNull() const noexcept;
+    int hour() const;
 
     /**
-     * @brief 检查时间状态。
+     * @brief 读取日内时刻分量。
      *
-     * @return 时间位于当天范围内时为真。
+     * @return 分钟。
      */
-    bool isValid() const noexcept;
+    int minute() const;
 
     /**
-     * @brief 读取小时（0 至 23）。
+     * @brief 读取日内时刻分量。
      *
-     * @return 对应分量，无效时返回 -1。
+     * @return 秒。
      */
-    int hour() const noexcept;
+    int second() const;
 
     /**
-     * @brief 读取分钟（0 至 59）。
+     * @brief 读取日内时刻分量。
      *
-     * @return 对应分量，无效时返回 -1。
+     * @return 秒内毫秒。
      */
-    int minute() const noexcept;
+    int millisecond() const;
 
     /**
-     * @brief 读取秒（0 至 59）。
+     * @brief 读取日内时刻分量。
      *
-     * @return 对应分量，无效时返回 -1。
+     * @return 秒内微秒。
      */
-    int second() const noexcept;
+    int microsecond() const;
 
     /**
-     * @brief 读取毫秒（0 至 999）。
+     * @brief 计算同日偏移。
      *
-     * @return 对应分量，无效时返回 -1。
+     * @param offset 有符号时长。
+     *
+     * @return 同日时刻，跨日抛出 std::out_of_range。
      */
-    int msec() const noexcept;
+    AsterTime addDuration(std::chrono::microseconds offset) const;
 
     /**
-     * @brief 替换全部时间分量，失败时清空原值。
+     * @brief 不推断跨日，计算同日差值。
      *
-     * @param h 小时，0 至 23。
-     * @param m 分钟，0 至 59。
-     * @param s 秒，0 至 59。
-     * @param ms 毫秒，0 至 999。
+     * @param other 目标时刻。
      *
-     * @return 设置成功时为真。
+     * @return 目标减当前时刻。
      */
-    bool setHMS(int h, int m, int s, int ms = 0) noexcept;
+    std::chrono::microseconds durationTo(const AsterTime& other) const;
 
     /**
-     * @brief 按秒平移，跨午夜时循环。
+     * @brief 输出固定精度时间。
      *
-     * @param s 有符号偏移量，单位为秒。
-     *
-     * @return 新时间，原值无效时仍无效。
-     */
-    AsterTime addSecs(int s) const noexcept;
-
-    /**
-     * @brief 按毫秒平移，先取余以避免有符号溢出。
-     *
-     * @param ms 有符号偏移量，单位为毫秒。
-     *
-     * @return 新时间，原值无效时仍无效。
-     */
-    AsterTime addMSecs(int ms) const noexcept;
-
-    /**
-     * @brief 分别舍去两端毫秒后计算同日秒差。
-     *
-     * @param time 同一天内的目标时间。
-     *
-     * @return 目标较早时为负，任一无效时为 0。
-     */
-    int secsTo(AsterTime time) const noexcept;
-
-    /**
-     * @brief 计算同日毫秒差。
-     *
-     * @param time 同一天内的目标时间。
-     *
-     * @return 目标较早时为负，任一无效时为 0。
-     */
-    int msecsTo(AsterTime time) const noexcept;
-
-    /**
-     * @brief 读取当天零点以来的毫秒数。
-     *
-     * @return 有效时为 0 至 86399999，无效时为 -1。
-     */
-    int msecsSinceStartOfDay() const noexcept;
-
-    /**
-     * @brief 按 HH:mm:ss 输出，不显示毫秒。
-     *
-     * @return 无效时返回空串。
+     * @return 包含六位小数秒的文本。
      */
     std::string toString() const;
 
     /**
-     * @brief 按指定格式输出，h 在带有 AP 或 ap 时使用十二小时制。
+     * @brief 计算零点以来的完整毫秒。
      *
-     * @param format 时间格式字符串。
-     *
-     * @return 无效时间或引号不闭合时返回空串。
+     * @return 毫秒数。
      */
-    std::string toString(std::string_view format) const;
+    std::int64_t millisecondsSinceStartOfDay() const;
 
     /**
-     * @brief 按当天毫秒数比较。
+     * @brief 计算零点以来的微秒。
      *
-     * @param other 参与比较的时间。
-     *
-     * @return 两者相等时为真，两个无效值相等。
+     * @return 微秒数。
      */
-    bool operator==(const AsterTime& other) const noexcept;
+    std::int64_t microsecondsSinceStartOfDay() const;
 
     /**
-     * @brief 按当天毫秒数比较。
+     * @brief 比较值是否相同。
      *
-     * @param other 参与比较的时间。
+     * @param other 另一个值。
      *
-     * @return 无效时间排在有效时间之前。
+     * @return 相等时为真。
      */
-    std::strong_ordering operator<=>(const AsterTime& other) const noexcept;
+    bool operator==(const AsterTime& other) const = default;
+
+    /**
+     * @brief 按时间先后比较。
+     *
+     * @param other 另一个值。
+     *
+     * @return 时间顺序。
+     */
+    std::strong_ordering operator<=>(const AsterTime& other) const = default;
 
 public:
     /**
-     * @brief 一次读取 Windows 系统本地时间。
+     * @brief 检查时刻，不接受 24 时或闰秒。
      *
-     * @return 当前时分秒和毫秒。
+     * @param hour 小时。
+     * @param minute 分钟。
+     * @param second 秒。
+     * @param microsecond 秒内微秒。
+     *
+     * @return 合法时为真。
      */
-    static AsterTime currentTime();
+    static bool isValid(int hour, int minute, int second = 0, int microsecond = 0);
 
     /**
-     * @brief 按当天经过的毫秒数构造，不跨日折返。
+     * @brief 从零点起算，越界抛出 std::out_of_range。
      *
-     * @param msecs 当天毫秒数，0 至 86399999。
+     * @param value 微秒数。
      *
-     * @return 越界时返回无效时间。
+     * @return 日内时刻。
      */
-    static AsterTime fromMSecsSinceStartOfDay(int msecs) noexcept;
+    static AsterTime fromMicroseconds(std::int64_t value);
 
     /**
-     * @brief 解析 HH:mm:ss，可附加一至三位小数秒。
+     * @brief 从零点起算，越界抛出 std::out_of_range。
      *
-     * @param text 待解析的时间文本。
+     * @param value 毫秒数。
      *
-     * @return 解析失败时返回无效时间。
+     * @return 日内时刻。
+     */
+    static AsterTime fromMilliseconds(std::int64_t value);
+
+    /**
+     * @brief 读取指定时区当前时刻。
+     *
+     * @param zone 指定时区。
+     *
+     * @return 当前时刻。
+     */
+    static AsterTime currentTime(const std::chrono::time_zone& zone);
+
+    /**
+     * @brief 严格解析 HH:MM:SS，可附 1 至 6 位小数秒。
+     *
+     * @param text 时间文本。
+     *
+     * @return 合法值，非法文本抛出 std::invalid_argument。
      */
     static AsterTime fromString(std::string_view text);
 
-    /**
-     * @brief 解析整秒时间并设置独立的毫秒分量，不进行进位或跨日折返。
-     *
-     * @param text HH:mm:ss 格式的时间文本，不含小数秒。
-     * @param ms 毫秒，取值范围为 0 至 999。
-     *
-     * @return 时间解析失败或毫秒越界时返回无效时间。
-     */
-    static AsterTime fromString(std::string_view text, int ms);
-
-    /**
-     * @brief 完整匹配格式，省略的分量补零。
-     *
-     * @param text 待解析的时间文本。
-     * @param format 时间格式字符串。
-     *
-     * @return 无数字字段、字段冲突或越界时返回无效时间。
-     */
-    static AsterTime fromString(std::string_view text, std::string_view format);
-
-    /**
-     * @brief 检查 24 小时制时间分量。
-     *
-     * @param h 小时，0 至 23。
-     * @param m 分钟，0 至 59。
-     * @param s 秒，0 至 59。
-     * @param ms 毫秒，0 至 999。
-     *
-     * @return 所有分量均在范围内时为真。
-     */
-    static bool isValid(int h, int m, int s, int ms = 0) noexcept;
-
 private:
-    /**
-     * @brief 跳过引号中的字面量，检测上下午标记。
-     *
-     * @param format 时间格式字符串。
-     *
-     * @return 含有上下午标记时为真。
-     */
-    static bool hasDayPeriod(std::string_view format) noexcept;
-
-    /**
-     * @brief 从非空格式开头取出一个字段或字面量，同时推进视图。
-     *
-     * @param format 时间格式字符串。
-     *
-     * @return 借用原格式存储，引号不闭合时返回空视图。
-     */
-    static std::string_view takeToken(std::string_view& format) noexcept;
-
-private:
-    static constexpr int m_msecsPerSecond = 1000; ///< 每秒毫秒数。
-    static constexpr int m_msecsPerMinute = 60000; ///< 每分钟毫秒数。
-    static constexpr int m_msecsPerHour = 3600000; ///< 每小时毫秒数。
-    static constexpr int m_msecsPerDay = 86400000; ///< 每天毫秒数。
-
-    std::int32_t m_msecs; ///< 当天零点起的毫秒数，-1 表示无效时间。
+    std::chrono::microseconds m_time; ///< 从午夜起算，严格小于一天。
 };

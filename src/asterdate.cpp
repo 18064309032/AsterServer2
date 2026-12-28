@@ -1,347 +1,139 @@
 #include <algorithm>
-#include <ctime>
+#include <format>
+#include <stdexcept>
 
 #include "asterdate.h"
 
-AsterDate::AsterDate() noexcept
-    : m_julianDay(0)
+AsterDate::AsterDate(int year, int month, int day)
+    : m_date(std::chrono::year(year), std::chrono::month(static_cast<unsigned>(month)), std::chrono::day(static_cast<unsigned>(day)))
 {
-}
-
-AsterDate::AsterDate(int year, int month, int day) noexcept
-    : m_julianDay(0)
-{
-    setDate(year, month, day);
-}
-
-AsterDate::AsterDate(std::chrono::year_month_day date) noexcept
-    : AsterDate(int(date.year()), unsigned(date.month()), unsigned(date.day()))
-{
-}
-
-bool AsterDate::isNull() const noexcept
-{
-    return m_julianDay == 0;
-}
-
-bool AsterDate::isValid() const noexcept
-{
-    return m_julianDay != 0;
-}
-
-int AsterDate::year() const noexcept
-{
-    return isValid() ? int(toChrono().year()) : 0;
-}
-
-int AsterDate::month() const noexcept
-{
-    return isValid() ? int(unsigned(toChrono().month())) : 0;
-}
-
-int AsterDate::day() const noexcept
-{
-    return isValid() ? int(unsigned(toChrono().day())) : 0;
-}
-
-int AsterDate::dayOfWeek() const noexcept
-{
-    return isValid() ? int((m_julianDay % 7) + 1) : 0;
-}
-
-int AsterDate::dayOfYear() const noexcept
-{
-    return isValid() ? int(startOfYear().daysTo(*this)) + 1 : 0;
-}
-
-int AsterDate::daysInMonth() const noexcept
-{
-    return isValid() ? int(unsigned((toChrono().year() / toChrono().month() / std::chrono::last).day())) : 0;
-}
-
-int AsterDate::daysInYear() const noexcept
-{
-    return isValid() ? (isLeapYear(year()) ? 366 : 365) : 0;
-}
-
-int AsterDate::quarter() const noexcept
-{
-    return isValid() ? (month() - 1) / 3 + 1 : 0;
-}
-
-int AsterDate::weekNumber(int* year) const noexcept
-{
-    const AsterDate thursday = addDays(4 - dayOfWeek());
-    if (year)
-    {
-        *year = thursday.year();
-    }
-    return isValid() ? (thursday.dayOfYear() - 1) / 7 + 1 : 0;
-}
-
-bool AsterDate::setDate(int year, int month, int day) noexcept
-{
-    m_julianDay = 0;
     if (!isValid(year, month, day))
     {
-        return false;
+        throw std::invalid_argument("日期无效");
     }
-    const std::chrono::year_month_day value{std::chrono::year{year}, std::chrono::month{unsigned(month)}, std::chrono::day{unsigned(day)}};
-    m_julianDay = std::chrono::sys_days{value}.time_since_epoch().count() + m_epochDay;
-    return true;
 }
 
-void AsterDate::getDate(int* year, int* month, int* day) const noexcept
+int AsterDate::year() const
 {
-    if (year)
+    return static_cast<int>(m_date.year());
+}
+
+int AsterDate::month() const
+{
+    return static_cast<int>(static_cast<unsigned>(m_date.month()));
+}
+
+int AsterDate::day() const
+{
+    return static_cast<int>(static_cast<unsigned>(m_date.day()));
+}
+
+int AsterDate::dayOfWeek() const
+{
+    return std::chrono::weekday(std::chrono::sys_days(m_date)).iso_encoding();
+}
+
+int AsterDate::dayOfYear() const
+{
+    return AsterDate(year(), 1, 1).daysTo(*this) + 1;
+}
+
+int AsterDate::daysInMonth() const
+{
+    return static_cast<unsigned>((m_date.year() / m_date.month() / std::chrono::last).day());
+}
+
+int AsterDate::daysInYear() const
+{
+    return isLeapYear() ? 366 : 365;
+}
+
+bool AsterDate::isLeapYear() const
+{
+    return m_date.year().is_leap();
+}
+
+AsterDate AsterDate::addDays(int count) const
+{
+    if (count < daysTo(AsterDate(1, 1, 1)) || count > daysTo(AsterDate(9999, 12, 31)))
     {
-        *year = this->year();
+        throw std::out_of_range("日期偏移越界");
     }
-    if (month)
+    const std::chrono::year_month_day result(std::chrono::sys_days(m_date) + std::chrono::days(count));
+    return AsterDate(static_cast<int>(result.year()), static_cast<unsigned>(result.month()), static_cast<unsigned>(result.day()));
+}
+
+AsterDate AsterDate::addMonths(int count) const
+{
+    const int index = (year() - 1) * 12 + month() - 1;
+    if (count < -index || count >= 9999 * 12 - index)
     {
-        *month = this->month();
+        throw std::out_of_range("月份偏移越界");
     }
-    if (day)
+    const std::chrono::year_month target = m_date.year() / m_date.month() + std::chrono::months(count);
+    const int lastDay = static_cast<unsigned>((target / std::chrono::last).day());
+    return AsterDate(static_cast<int>(target.year()), static_cast<unsigned>(target.month()), std::min(day(), lastDay));
+}
+
+AsterDate AsterDate::addYears(int count) const
+{
+    if (count < 1 - year() || count > 9999 - year())
     {
-        *day = this->day();
+        throw std::out_of_range("年份偏移越界");
     }
+    return addMonths(count * 12);
 }
 
-AsterDate AsterDate::addDays(std::int64_t days) const noexcept
+int AsterDate::daysTo(const AsterDate& other) const
 {
-    if (!isValid() || days < m_firstDay - m_julianDay || days > m_lastDay - m_julianDay)
-    {
-        return AsterDate();
-    }
-    return fromJulianDay(m_julianDay + days);
+    return static_cast<int>((std::chrono::sys_days(other.m_date) - std::chrono::sys_days(m_date)).count());
 }
 
-AsterDate AsterDate::addMonths(int months) const noexcept
+std::string AsterDate::toString(bool compact) const
 {
-    const std::int64_t index = (year() - 1) * 12 + month() - 1 + std::int64_t(months);
-    if (!isValid() || index < 0 || index >= 9999 * 12)
-    {
-        return AsterDate();
-    }
-    const AsterDate first(int(index / 12 + 1), int(index % 12 + 1), 1);
-    return first.addDays((std::min)(day(), first.daysInMonth()) - 1);
+    return compact ? std::format("{:04}{:02}{:02}", year(), month(), day()) : std::format("{:04}-{:02}-{:02}", year(), month(), day());
 }
 
-AsterDate AsterDate::addYears(int years) const noexcept
+std::chrono::year_month_day AsterDate::toChrono() const
 {
-    return years < -9998 || years > 9998 ? AsterDate{} : addMonths(years * 12);
+    return m_date;
 }
 
-std::int64_t AsterDate::daysTo(const AsterDate& date) const noexcept
+bool AsterDate::isValid(int year, int month, int day)
 {
-    return isValid() && date.isValid() ? date.m_julianDay - m_julianDay : 0;
-}
-
-bool AsterDate::isWeekend() const noexcept
-{
-    return dayOfWeek() >= 6;
-}
-
-AsterDate AsterDate::startOfWeek() const noexcept
-{
-    return addDays(1 - dayOfWeek());
-}
-
-AsterDate AsterDate::endOfWeek() const noexcept
-{
-    return addDays(7 - dayOfWeek());
-}
-
-bool AsterDate::isMonthEnd() const noexcept
-{
-    return isValid() && *this == endOfMonth();
-}
-
-AsterDate AsterDate::startOfMonth() const noexcept
-{
-    return AsterDate(year(), month(), 1);
-}
-
-AsterDate AsterDate::endOfMonth() const noexcept
-{
-    return AsterDate(year(), month(), daysInMonth());
-}
-
-bool AsterDate::isQuarterEnd() const noexcept
-{
-    return isValid() && *this == endOfQuarter();
-}
-
-AsterDate AsterDate::startOfQuarter() const noexcept
-{
-    return AsterDate(year(), quarter() * 3 - 2, 1);
-}
-
-AsterDate AsterDate::endOfQuarter() const noexcept
-{
-    return AsterDate(year(), quarter() * 3, 1).endOfMonth();
-}
-
-bool AsterDate::isYearEnd() const noexcept
-{
-    return isValid() && *this == endOfYear();
-}
-
-AsterDate AsterDate::startOfYear() const noexcept
-{
-    return AsterDate(year(), 1, 1);
-}
-
-AsterDate AsterDate::endOfYear() const noexcept
-{
-    return AsterDate(year(), 12, 31);
-}
-
-std::int64_t AsterDate::toJulianDay() const noexcept
-{
-    return m_julianDay;
-}
-
-std::chrono::year_month_day AsterDate::toChrono() const noexcept
-{
-    if (!isValid())
-    {
-        return std::chrono::year_month_day{std::chrono::year{0}, std::chrono::month{0}, std::chrono::day{0}};
-    }
-    return std::chrono::year_month_day{std::chrono::sys_days{std::chrono::days{static_cast<int>(m_julianDay - m_epochDay)}}};
-}
-
-std::string AsterDate::toString() const
-{
-    return toString("yyyy-MM-dd");
-}
-
-std::string AsterDate::toString(std::string_view format) const
-{
-    if (!isValid() || !isValidFormat(format))
-    {
-        return std::string();
-    }
-    std::string result(format);
-    for (std::size_t i = 0; i < format.size();)
-    {
-        const char token = format[i];
-        if (token != 'y' && token != 'M' && token != 'd')
-        {
-            ++i;
-            continue;
-        }
-        int value = token == 'y' ? year() : token == 'M' ? month() : day();
-        const std::size_t width = token == 'y' ? 4 : 2;
-        i += width;
-        for (std::size_t j = 1; j <= width; ++j)
-        {
-            result[i - j] = static_cast<char>('0' + value % 10);
-            value /= 10;
-        }
-    }
-    return result;
-}
-
-bool AsterDate::operator==(const AsterDate& other) const noexcept
-{
-    return m_julianDay == other.m_julianDay;
-}
-
-std::strong_ordering AsterDate::operator<=>(const AsterDate& other) const noexcept
-{
-    return m_julianDay <=> other.m_julianDay;
-}
-
-AsterDate AsterDate::currentDate()
-{
-    const std::time_t now = std::time(nullptr);
-    std::tm local{};
-    if (now == std::time_t(-1) || localtime_s(&local, &now) != 0)
-    {
-        return AsterDate();
-    }
-    return AsterDate(local.tm_year + 1900, local.tm_mon + 1, local.tm_mday);
+    return year >= 1 && year <= 9999 && month >= 1 && month <= 12 && day >= 1 && day <= 31 &&
+           std::chrono::year_month_day(std::chrono::year(year), std::chrono::month(static_cast<unsigned>(month)),
+                                       std::chrono::day(static_cast<unsigned>(day))).ok();
 }
 
 AsterDate AsterDate::fromString(std::string_view text)
 {
-    return fromString(text, text.size() == 8 ? "yyyyMMdd" : "yyyy-MM-dd");
-}
-
-AsterDate AsterDate::fromString(std::string_view text, std::string_view format)
-{
-    if (text.size() != format.size() || !isValidFormat(format))
+    const bool separated = text.size() == 10 && text[4] == '-' && text[7] == '-';
+    if (!separated && text.size() != 8)
     {
-        return AsterDate();
+        throw std::invalid_argument("日期或时间格式无效");
     }
-    int year = 0;
-    int month = 0;
-    int day = 0;
-    for (std::size_t i = 0; i < format.size(); ++i)
+    int value = 0;
+    for (std::size_t i = 0; i < text.size(); ++i)
     {
-        const char token = format[i];
-        if (token != 'y' && token != 'M' && token != 'd')
+        if (separated && (i == 4 || i == 7))
         {
-            if (text[i] != token)
-            {
-                return AsterDate();
-            }
             continue;
         }
         if (text[i] < '0' || text[i] > '9')
         {
-            return AsterDate();
+            throw std::invalid_argument("日期或时间格式无效");
         }
-        int& value = token == 'y' ? year : token == 'M' ? month : day;
         value = value * 10 + (text[i] - '0');
     }
+    const int year = value / 10000;
+    const int month = value / 100 % 100;
+    const int day = value % 100;
     return AsterDate(year, month, day);
 }
 
-AsterDate AsterDate::fromJulianDay(std::int64_t day) noexcept
+AsterDate AsterDate::currentDate(const std::chrono::time_zone& zone)
 {
-    AsterDate result;
-    if (day >= m_firstDay && day <= m_lastDay)
-    {
-        result.m_julianDay = day;
-    }
-    return result;
-}
-
-bool AsterDate::isValid(int year, int month, int day) noexcept
-{
-    if (year < 1 || year > 9999 || month < 1 || month > 12 || day < 1 || day > 31)
-    {
-        return false;
-    }
-    return std::chrono::year_month_day{std::chrono::year{year}, std::chrono::month{unsigned(month)}, std::chrono::day{unsigned(day)}}.ok();
-}
-
-bool AsterDate::isLeapYear(int year) noexcept
-{
-    return year >= 1 && year <= 9999 && std::chrono::year{year}.is_leap();
-}
-
-bool AsterDate::isValidFormat(std::string_view format) noexcept
-{
-    unsigned seen = 0;
-    for (std::size_t i = 0; i < format.size();)
-    {
-        const char token = format[i];
-        if (token != 'y' && token != 'M' && token != 'd')
-        {
-            ++i;
-            continue;
-        }
-        const unsigned flag = token == 'y' ? 1u : token == 'M' ? 2u : 4u;
-        const std::string_view field(token == 'y' ? "yyyy" : token == 'M' ? "MM" : "dd");
-        if ((seen & flag) != 0 || !format.substr(i).starts_with(field))
-        {
-            return false;
-        }
-        seen |= flag;
-        i += field.size();
-    }
-    return seen == 7;
+    const std::chrono::year_month_day date(std::chrono::floor<std::chrono::days>(zone.to_local(std::chrono::system_clock::now())));
+    return AsterDate(static_cast<int>(date.year()), static_cast<unsigned>(date.month()), static_cast<unsigned>(date.day()));
 }

@@ -2,375 +2,178 @@
 
 #include <chrono>
 #include <compare>
-#include <cstdint>
 #include <string>
 #include <string_view>
 
-/**
- * @brief 公历日期，范围 0001-01-01 至 9999-12-31。无效日期彼此相等，排在有效日期之前。
- */
 class AsterDate
 {
 public:
     /**
-     * @brief 构造无效日期。
-     */
-    AsterDate() noexcept;
-
-    /**
-     * @brief 按公历构造，非法输入产生无效日期。
+     * @brief 构造公历日期，非法输入抛出 std::invalid_argument。
      *
-     * @param year 公历年份。
-     * @param month 月份，1 至 12。
-     * @param day 日号。
+     * @param year 年份 1 至 9999。
+     * @param month 月份。
+     * @param day 日。
      */
-    AsterDate(int year, int month, int day) noexcept;
-
-    /**
-     * @brief 转换标准库日期，越界或非法时产生无效日期。
-     *
-     * @param date 待转换或比较的日期。
-     */
-    explicit AsterDate(std::chrono::year_month_day date) noexcept;
+    AsterDate(int year, int month, int day);
 
 public:
     /**
-     * @brief 检查日期状态。
+     * @brief 读取年月日分量。
      *
-     * @return 无效时为真。
+     * @return 年份。
      */
-    bool isNull() const noexcept;
+    int year() const;
 
     /**
-     * @brief 检查日期状态。
+     * @brief 读取年月日分量。
      *
-     * @return 有效时为真。
+     * @return 月份。
      */
-    bool isValid() const noexcept;
+    int month() const;
 
     /**
-     * @brief 读取公历日期字段。
+     * @brief 读取年月日分量。
      *
-     * @return 年份，无效时为 0。
+     * @return 日。
      */
-    int year() const noexcept;
+    int day() const;
 
     /**
-     * @brief 读取公历日期字段。
+     * @brief 按 ISO 星期编号读取。
      *
-     * @return 月份，无效时为 0。
+     * @return 周一为 1，周日为 7。
      */
-    int month() const noexcept;
+    int dayOfWeek() const;
 
     /**
-     * @brief 读取公历日期字段。
+     * @brief 计算年内序号。
      *
-     * @return 日号，无效时为 0。
+     * @return 从 1 起算。
      */
-    int day() const noexcept;
+    int dayOfYear() const;
 
     /**
-     * @brief 读取公历日期字段。
+     * @brief 获取当月天数。
      *
-     * @return 星期一至日为 1 至 7，无效时为 0。
+     * @return 当月天数。
      */
-    int dayOfWeek() const noexcept;
+    int daysInMonth() const;
 
     /**
-     * @brief 读取公历日期字段。
+     * @brief 获取当年天数。
      *
-     * @return 年内序号，从 1 开始，无效时为 0。
+     * @return 当年天数。
      */
-    int dayOfYear() const noexcept;
+    int daysInYear() const;
 
     /**
-     * @brief 读取公历日期字段。
+     * @brief 按公历判断闰年。
      *
-     * @return 当月天数，无效时为 0。
+     * @return 闰年返回真。
      */
-    int daysInMonth() const noexcept;
+    bool isLeapYear() const;
 
     /**
-     * @brief 读取公历日期字段。
+     * @brief 偏移自然日，越界抛出 std::out_of_range。
      *
-     * @return 当年天数，无效时为 0。
+     * @param count 有符号天数。
+     *
+     * @return 新日期。
      */
-    int daysInYear() const noexcept;
+    AsterDate addDays(int count) const;
 
     /**
-     * @brief 读取公历日期字段。
+     * @brief 按月偏移，月末截断，越界抛出 std::out_of_range。
      *
-     * @return 季度，1 至 4，无效时为 0。
+     * @param count 有符号月数。
+     *
+     * @return 新日期。
      */
-    int quarter() const noexcept;
+    AsterDate addMonths(int count) const;
 
     /**
-     * @brief 按 ISO 8601 以周四所属年份确定周所属年份。
+     * @brief 按年偏移，闰日截断，越界抛出 std::out_of_range。
      *
-     * @param year 可空输出指针，写入 ISO 周所属年份。
+     * @param count 有符号年数。
      *
-     * @return 周序号，无效时周序号和周所属年份均为 0。
+     * @return 新日期。
      */
-    int weekNumber(int* year = nullptr) const noexcept;
+    AsterDate addYears(int count) const;
 
     /**
-     * @brief 替换日期，失败时清空原值。
+     * @brief 计算自然日差。
      *
-     * @param year 公历年份。
-     * @param month 月份，1 至 12。
-     * @param day 日号。
+     * @param other 目标日期。
      *
-     * @return 设置成功时为真。
+     * @return 目标减当前日期。
      */
-    bool setDate(int year, int month, int day) noexcept;
+    int daysTo(const AsterDate& other) const;
 
     /**
-     * @brief 分解日期，跳过空指针，无效日期输出全零。
+     * @brief 输出公历日期。
      *
-     * @param year 可空输出指针，写入公历年份。
-     * @param month 可空输出指针，写入月份，1 至 12。
-     * @param day 可空输出指针，写入日号。
+     * @param compact 是否省略分隔符。
+     *
+     * @return 四位年、两位月和日。
      */
-    void getDate(int* year, int* month, int* day) const noexcept;
-
-    /**
-     * @brief 按自然日平移。
-     *
-     * @param days 有符号天数。
-     *
-     * @return 新日期，输入无效或越界时返回无效日期。
-     */
-    AsterDate addDays(std::int64_t days) const noexcept;
-
-    /**
-     * @brief 按月平移，日号超过目标月末时取月末。
-     *
-     * @param months 有符号月数。
-     *
-     * @return 新日期，输入无效或越界时返回无效日期。
-     */
-    AsterDate addMonths(int months) const noexcept;
-
-    /**
-     * @brief 按年平移，闰日遇平年取二月末。
-     *
-     * @param years 有符号年数。
-     *
-     * @return 新日期，输入无效或越界时返回无效日期。
-     */
-    AsterDate addYears(int years) const noexcept;
-
-    /**
-     * @brief 计算从本日到目标的有符号天数。
-     *
-     * @param date 待转换或比较的日期。
-     *
-     * @return 目标较早时为负，任一无效时为 0。
-     */
-    std::int64_t daysTo(const AsterDate& date) const noexcept;
-
-    /**
-     * @brief 仅判断周六和周日。
-     *
-     * @return 周末为真，无效时为假。
-     */
-    bool isWeekend() const noexcept;
-
-    /**
-     * @brief 求本周首日。
-     *
-     * @return 新日期，输入无效或越界时返回无效日期。
-     */
-    AsterDate startOfWeek() const noexcept;
-
-    /**
-     * @brief 求本周末日。
-     *
-     * @return 新日期，输入无效或越界时返回无效日期。
-     */
-    AsterDate endOfWeek() const noexcept;
-
-    /**
-     * @brief 判断是否为月末。
-     *
-     * @return 末日为真，无效时为假。
-     */
-    bool isMonthEnd() const noexcept;
-
-    /**
-     * @brief 求本月首日。
-     *
-     * @return 新日期，输入无效或越界时返回无效日期。
-     */
-    AsterDate startOfMonth() const noexcept;
-
-    /**
-     * @brief 求本月末日。
-     *
-     * @return 新日期，输入无效或越界时返回无效日期。
-     */
-    AsterDate endOfMonth() const noexcept;
-
-    /**
-     * @brief 判断是否为季度末。
-     *
-     * @return 末日为真，无效时为假。
-     */
-    bool isQuarterEnd() const noexcept;
-
-    /**
-     * @brief 求本季度首日。
-     *
-     * @return 新日期，输入无效或越界时返回无效日期。
-     */
-    AsterDate startOfQuarter() const noexcept;
-
-    /**
-     * @brief 求本季度末日。
-     *
-     * @return 新日期，输入无效或越界时返回无效日期。
-     */
-    AsterDate endOfQuarter() const noexcept;
-
-    /**
-     * @brief 判断是否为年末。
-     *
-     * @return 末日为真，无效时为假。
-     */
-    bool isYearEnd() const noexcept;
-
-    /**
-     * @brief 求本年首日。
-     *
-     * @return 新日期，输入无效或越界时返回无效日期。
-     */
-    AsterDate startOfYear() const noexcept;
-
-    /**
-     * @brief 求本年末日。
-     *
-     * @return 新日期，输入无效或越界时返回无效日期。
-     */
-    AsterDate endOfYear() const noexcept;
-
-    /**
-     * @brief 读取儒略日编号。
-     *
-     * @return 无效时返回零。
-     */
-    std::int64_t toJulianDay() const noexcept;
+    std::string toString(bool compact = false) const;
 
     /**
      * @brief 转换为标准库日期。
      *
-     * @return 无效时年月日均为零。
+     * @return 日期副本。
      */
-    std::chrono::year_month_day toChrono() const noexcept;
+    std::chrono::year_month_day toChrono() const;
 
     /**
-     * @brief 按 yyyy-MM-dd 输出。
+     * @brief 比较值是否相同。
      *
-     * @return 无效时为空串。
+     * @param other 另一个值。
+     *
+     * @return 相等时为真。
      */
-    std::string toString() const;
+    bool operator==(const AsterDate& other) const = default;
 
     /**
-     * @brief 输出定宽日期，y、M、d 为保留字符。
+     * @brief 按时间先后比较。
      *
-     * @param format 数字格式，yyyy、MM、dd 各一次，其余字符按字面匹配。
+     * @param other 另一个值。
      *
-     * @return 日期或格式无效时为空串。
+     * @return 时间顺序。
      */
-    std::string toString(std::string_view format) const;
-
-    /**
-     * @brief 按儒略日编号比较。
-     *
-     * @param other 比较对象。
-     *
-     * @return 两者相等时为真。
-     */
-    bool operator==(const AsterDate& other) const noexcept;
-
-    /**
-     * @brief 按儒略日编号比较。
-     *
-     * @param other 比较对象。
-     *
-     * @return 无效日期排在有效日期之前。
-     */
-    std::strong_ordering operator<=>(const AsterDate& other) const noexcept;
+    std::strong_ordering operator<=>(const AsterDate& other) const = default;
 
 public:
     /**
-     * @brief 读取系统本地日期。
+     * @brief 检查输入范围和月份实际天数。
      *
-     * @return 读取失败时返回无效日期。
+     * @param year 年份。
+     * @param month 月份。
+     * @param day 日。
+     *
+     * @return 日期合法时为真。
      */
-    static AsterDate currentDate();
+    static bool isValid(int year, int month, int day);
 
     /**
-     * @brief 解析 yyyy-MM-dd 或 yyyyMMdd。
+     * @brief 严格解析 YYYYMMDD 或 YYYY-MM-DD。
      *
-     * @param text 完整日期文本。
+     * @param text 日期文本。
      *
-     * @return 失败时返回无效日期。
+     * @return 合法值，非法文本抛出 std::invalid_argument。
      */
     static AsterDate fromString(std::string_view text);
 
     /**
-     * @brief 严格解析定宽日期，y、M、d 为保留字符。
+     * @brief 读取指定时区的当前自然日期。
      *
-     * @param text 完整日期文本。
-     * @param format 数字格式，yyyy、MM、dd 各一次，其余字符按字面匹配。
+     * @param zone 调用期间有效的时区。
      *
-     * @return 格式或日期错误时返回无效日期。
+     * @return 当前自然日期。
      */
-    static AsterDate fromString(std::string_view text, std::string_view format);
-
-    /**
-     * @brief 从儒略日编号构造。
-     *
-     * @param day 儒略日编号。
-     *
-     * @return 范围外返回无效日期。
-     */
-    static AsterDate fromJulianDay(std::int64_t day) noexcept;
-
-    /**
-     * @brief 检查公历范围。
-     *
-     * @param year 公历年份。
-     * @param month 月份，1 至 12。
-     * @param day 日号。
-     *
-     * @return 日期存在且在支持范围内时为真。
-     */
-    static bool isValid(int year, int month, int day) noexcept;
-
-    /**
-     * @brief 按公历规则检查闰年。
-     *
-     * @param year 公历年份。
-     *
-     * @return 范围内的闰年为真。
-     */
-    static bool isLeapYear(int year) noexcept;
+    static AsterDate currentDate(const std::chrono::time_zone& zone);
 
 private:
-    /**
-     * @brief 检查定宽日期格式，禁止重复字段和不完整字段。
-     *
-     * @param format 待检查的格式。
-     *
-     * @return 年、月、日各出现一次时为真。
-     */
-    static bool isValidFormat(std::string_view format) noexcept;
-
-private:
-    static constexpr std::int64_t m_epochDay = 2440588; ///< Unix 纪元的儒略日编号。
-    static constexpr std::int64_t m_firstDay = 1721426; ///< 最小有效儒略日编号。
-    static constexpr std::int64_t m_lastDay = 5373484; ///< 最大有效儒略日编号。
-
-    std::int64_t m_julianDay; ///< 儒略日编号，0 表示无效日期。
+    std::chrono::year_month_day m_date; ///< 已验证的公历日期。
 };
