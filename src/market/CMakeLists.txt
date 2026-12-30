@@ -5,6 +5,7 @@ aster_register_sources(
     astertick.h astertick.cpp
     asterbar.h asterbar.cpp
     asterinstrumentstatus.h asterinstrumentstatus.cpp
+    asterforquote.h asterforquote.cpp
     astermaincontractmapping.h astermaincontractmapping.cpp
     astertickquery.h astertickquery.cpp
     asterbarquery.h asterbarquery.cpp

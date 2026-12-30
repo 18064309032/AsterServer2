@@ -33,6 +33,15 @@ foreach(name IN ITEMS brotlicommon brotlidec brotlienc cares libcrypto-3-x64 lib
                       libmariadb LIBPQ sqlite3 zlib1)
     list(APPEND runtime_files "${package}/bin/${name}.dll")
 endforeach()
+
+set(md_api "${CMAKE_CURRENT_SOURCE_DIR}/ctp/thostmduserapi_se")
+aster_check_dependency("${md_api}.lib")
+add_library(AsterDependency::ctpMd SHARED IMPORTED GLOBAL)
+set_target_properties(AsterDependency::ctpMd PROPERTIES
+    IMPORTED_IMPLIB "${md_api}.lib"
+    IMPORTED_LOCATION "${md_api}.dll")
+list(APPEND runtime_files "${md_api}.dll")
+
 foreach(dll IN LISTS runtime_files)
     aster_check_dependency("${dll}")
     file(READ "${dll}" offset_hex OFFSET 60 LIMIT 4 HEX)
@@ -49,7 +58,7 @@ add_custom_target(AsterRuntime
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${runtime_files} "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
     VERBATIM)
 
-# 当前只编译 SPI 空回调，不调用 CTP API，因此仅导入头文件。
+# 行情与交易共用 SDK 头文件，当前仅链接行情库。
 foreach(header IN ITEMS ThostFtdcMdApi.h ThostFtdcTraderApi.h
                         ThostFtdcUserApiStruct.h ThostFtdcUserApiDataType.h)
     aster_check_dependency("${CMAKE_CURRENT_SOURCE_DIR}/ctp/${header}")

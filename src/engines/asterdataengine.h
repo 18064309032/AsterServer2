@@ -1,5 +1,7 @@
 #pragma once
 
+#include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -11,6 +13,7 @@
 #include "asteraccount.h"
 #include "asterbar.h"
 #include "asterdate.h"
+#include "asterengine.h"
 #include "asterexchange.h"
 #include "asterfundsnapshot.h"
 #include "asterinstrument.h"
@@ -34,45 +37,28 @@
 #include "astersettlementquery.h"
 #include "astertradingdayquery.h"
 
-class AsterEvent;
-class AsterEventEngine;
-class AsterStartEvent;
-class AsterStopEvent;
+class AsterSystemStartEvent;
+class AsterSystemStopEvent;
 
 /**
  * @brief 数据服务，直接组装参数、执行 SQL 并向等待方返回业务结果。
  * 输入按值保存在协程中；调用及返回均在主循环，数据库等待不阻塞线程。
- * 外部保证本对象和事件引擎存活至全部操作完成；接口不自动排空在途操作。
+ * 数据引擎和主循环须存活至全部在途协程结束，停止期间不再接收新操作。
  */
-class AsterDataEngine
+class AsterDataEngine : public AsterEngine
 {
 public:
     /**
-     * @brief 登记系统启动和停止通知，不登记数据库操作事件。
+     * @brief 创建数据引擎，由业务引擎基类登记广播。
      *
-     * @param eventEngine 非拥有的有效事件引擎指针，外部负责生命周期。
+     * @param parent 拥有数据引擎的父对象。
      */
-    explicit AsterDataEngine(AsterEventEngine* eventEngine);
+    explicit AsterDataEngine(AsterObject* parent = nullptr);
 
     /**
      * @brief 所有在途操作结束后销毁，不在析构中启动异步工作。
      */
-    ~AsterDataEngine();
-
-private:
-    /**
-     * @brief 接收客户端并发布就绪或不可用通知；不探测数据库健康状态。
-     *
-     * @param event 系统启动事件，空客户端表示尚未配置数据库。
-     */
-    void onAsterStarted(const AsterStartEvent& event);
-
-    /**
-     * @brief 发布不可用通知，要求调用方不再发起新操作。
-     *
-     * @param event 系统停止事件，不表示在途操作已被取消。
-     */
-    void onAsterStopped(const AsterStopEvent& event);
+    ~AsterDataEngine() override;
 
 public:
     /**
@@ -418,11 +404,37 @@ public:
 
 private:
     /**
-     * @brief 将现有事件引擎的基类回调适配为具体系统通知。
-     *
-     * @param event 已登记的系统启动或停止事件。
+     * @brief 根据默认数据库客户端的连接状态刷新引擎可用性。
      */
-    void dispatchEvent(const AsterEvent& event);
+    void refreshState();
+
+private:
+    /**
+     * @brief 在所属线程完成异常中断操作的计数清理和停止通知。
+     */
+    void onOperationAborted();
+
+protected:
+    /**
+     * @brief 获取默认数据库客户端，启动周期检查并立即刷新引擎状态。
+     *
+     * @param event 系统启动事件。
+     */
+    void systemStartEvent(AsterSystemStartEvent* event) override;
+
+    /**
+     * @brief 停止状态检查，无在途操作时立即进入 Stopped，否则由最后一个操作通知停止完成。
+     *
+     * @param event 系统停止事件。
+     */
+    void systemStopEvent(AsterSystemStopEvent* event) override;
+
+    /**
+     * @brief 定期刷新引擎状态，其他定时器事件交给基类处理。
+     *
+     * @param event 本次触发的定时器事件。
+     */
+    void timerEvent(AsterTimerEvent* event) override;
 
 private:
     AsterDataEngine(const AsterDataEngine&) = delete;
@@ -431,6 +443,7 @@ private:
     AsterDataEngine& operator=(AsterDataEngine&&) = delete;
 
 private:
-    AsterEventEngine* m_eventEngine; ///< 非拥有，用于生命周期通知和运行消息
-    std::shared_ptr<drogon::orm::DbClient> m_database; ///< 直接使用启动事件提供的客户端
+    std::shared_ptr<drogon::orm::DbClient> m_database; ///< 引擎统一持有的客户端，停止时保留至析构或下次启动。
+    std::atomic_size_t m_pendingOperations; ///< 已接收但尚未完成收尾的操作数量。
+    std::uint64_t m_stateTimerId; ///< 引擎状态刷新定时器编号。
 };

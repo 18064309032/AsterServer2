@@ -26,6 +26,11 @@ aster_register_sources(
     asterdate.h asterdate.cpp
     astertime.h astertime.cpp
     asterdatetime.h asterdatetime.cpp
+    astererror.h astererror.cpp
+    asterserverconfig.h asterserverconfig.cpp
+    asterthreaddata.h asterthreaddata.cpp
+    asterobject.h asterobject.cpp
+    asterapplication.h asterapplication.cpp
 )
 add_subdirectory(calendar)
 add_subdirectory(events)

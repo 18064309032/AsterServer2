@@ -16,11 +16,19 @@ public:
      * @brief 复制合约身份，其余行情字段初始为未设置状态。
      *
      * @param exchangeCode 交易所编码，入口负责校验。
-     * @param instrumentCode 自定义合约编码，入口负责完成原生编码映射和校验。
+     * @param instrumentCode 合约编码，柜台回调传入原生编码。
      */
     AsterTick(const std::string& exchangeCode, const std::string& instrumentCode);
 
 public:
+    /**
+     * @brief 用匹配到的交易所及内部合约编码更新合约身份。
+     *
+     * @param exchangeCode 交易所编码。
+     * @param instrumentCode 内部合约编码。
+     */
+    void setInstrument(const std::string& exchangeCode, const std::string& instrumentCode);
+
     /**
      * @brief 读取交易所编码，不替换未设置值。
      *

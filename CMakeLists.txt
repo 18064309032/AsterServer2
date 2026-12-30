@@ -40,7 +40,7 @@ function(aster_configure_target target)
     get_property(header_directories GLOBAL PROPERTY ASTER_INCLUDE_DIRECTORIES)
     list(REMOVE_DUPLICATES header_directories)
     target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/src" ${header_directories})
-    target_link_libraries(${target} PRIVATE AsterDependency::drogon AsterDependency::ctpHeaders)
+    target_link_libraries(${target} PRIVATE AsterDependency::drogon AsterDependency::ctpHeaders AsterDependency::ctpMd)
     add_dependencies(${target} AsterRuntime)
 endfunction()
 

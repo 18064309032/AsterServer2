@@ -1,8 +1,7 @@
-#include "asterdataengine.h"
-#include "astereventengine.h"
+#include "asterapplication.h"
 
 /**
- * @brief 创建事件引擎并运行主循环。
+ * @brief 创建应用程序并运行主循环。
  *
  * @param argc 启动参数数量。
  * @param argv 启动参数数组。
@@ -11,8 +10,6 @@
  */
 int main(int argc, char** argv)
 {
-    AsterEventEngine eventEngine(argc, argv);
-    AsterDataEngine dataEngine(&eventEngine);
-
-    return eventEngine.exec();
+    AsterApplication app(argc, argv);
+    return app.exec();
 }

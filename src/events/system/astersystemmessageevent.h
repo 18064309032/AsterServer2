@@ -7,15 +7,15 @@
 /**
  * @brief 运行消息，由订阅方决定如何记录、展示或报警。
  */
-class AsterMessageEvent final : public AsterEvent
+class AsterSystemMessageEvent final : public AsterEvent
 {
 public:
     enum class Level
     {
-        Error,
-        Warning,
-        Info,
-        Debug
+        Error, ///< 错误消息。
+        Warning, ///< 警告消息。
+        Info, ///< 常规运行信息。
+        Debug ///< 调试信息。
     };
 
 public:
@@ -25,7 +25,7 @@ public:
      * @param level 消息级别。
      * @param message 消息内容，不包含密码、连接串或原始 SQL。
      */
-    AsterMessageEvent(AsterMessageEvent::Level level, const std::string& message);
+    AsterSystemMessageEvent(AsterSystemMessageEvent::Level level, const std::string& message);
 
 public:
     /**
@@ -33,7 +33,7 @@ public:
      *
      * @return 消息级别。
      */
-    AsterMessageEvent::Level level() const noexcept;
+    AsterSystemMessageEvent::Level level() const noexcept;
 
     /**
      * @brief 获取消息内容。
@@ -42,7 +42,15 @@ public:
      */
     const std::string& message() const noexcept;
 
+public:
+    /**
+     * @brief 复制消息级别和消息内容。
+     *
+     * @return 保留创建时间和接受状态的事件副本，由调用方负责释放。
+     */
+    AsterSystemMessageEvent* clone() const override;
+
 private:
-    AsterMessageEvent::Level m_level; ///< 消息级别
+    AsterSystemMessageEvent::Level m_level; ///< 消息级别
     std::string m_message; ///< 消息内容
 };

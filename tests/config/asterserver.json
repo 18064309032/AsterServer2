@@ -2,6 +2,22 @@
     "custom_config": {
         "environment": "test",
         "database": "asterserver_test",
-        "trading": false
+        "trading": false,
+        "activeAccountId": 0,
+        "ctp": {
+            "interfaceProductInfo": "",
+            "protocolInfo": "",
+            "loginRemark": "",
+            "market": {
+                "flowPath": "./flow/md/",
+                "useUdp": false,
+                "multicast": false
+            },
+            "trade": {
+                "flowPath": "./flow/td/",
+                "privateTopic": "quick",
+                "publicTopic": "quick"
+            }
+        }
     }
 }

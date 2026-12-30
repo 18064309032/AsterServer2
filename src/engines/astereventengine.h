@@ -3,28 +3,27 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
-#include <functional>
+#include <list>
 #include <memory>
-#include <string>
-#include <typeindex>
-#include <unordered_map>
+#include <mutex>
+#include <utility>
 #include <vector>
 
-#include <json/value.h>
 #include <trantor/net/EventLoop.h>
 
-#include "asterdatetime.h"
-#include "asterstartevent.h"
-#include "asterstopevent.h"
+#include "asterevent.h"
+
+class AsterObject;
+class AsterThreadData;
 
 /**
  * @brief 借用 Drogon 主循环。先于业务对象构造，最后销毁。
- * 回调表仅在主线程访问。公开投递均异步执行，调用方负责借用对象的有效期。
+ * 同步发送借用事件，异步投递接管事件所有权。
  */
 class AsterEventEngine
 {
 public:
-    /// 主循环生命周期，仅由主线程修改。
+    /// 主循环生命周期，允许其他线程请求进入停止阶段。
     enum class State
     {
         Created,
@@ -35,26 +34,18 @@ public:
     };
 
     /**
-     * @brief 在主线程加载可执行文件目录下的 config/asterserver.json，加载失败时传递异常。
+     * @brief 借用 Drogon 主循环并关联当前线程上下文。
      *
-     * @param argc 主程序的启动参数数量。
-     * @param argv 主程序的参数数组，按 argc 个元素复制保存字符串。
+     * @throws std::logic_error 当前线程已关联其他事件引擎。
      */
-    AsterEventEngine(int argc, char** argv);
+    AsterEventEngine();
 
     /**
-     * @brief 主循环返回且所有投递源停止后销毁。
+     * @brief 主循环返回且所有投递源停止后，在创建线程解除关联并销毁引擎。
      */
-    ~AsterEventEngine();
+    virtual ~AsterEventEngine();
 
 public:
-    /**
-     * @brief 读取配置文件的 custom_config 节点，构造完成后即可访问。
-     *
-     * @return Drogon 持有的只读配置引用。
-     */
-    const Json::Value& config() const;
-
     /**
      * @brief 主线程进入 Drogon 主循环，每个进程只运行一次。
      *
@@ -68,11 +59,11 @@ public:
     void quit();
 
     /**
-     * @brief 可从其他线程请求退出，主循环处理第一次请求时派发停止通知。
+     * @brief 启动或运行期间可跨线程请求退出，仅第一次有效请求决定退出码。
      *
      * @param code 返回给 exec() 调用者的退出码。
      */
-    void exit(int code);
+    void exit(int code = 0);
 
     /**
      * @brief 查询主循环是否已启动且尚未返回。
@@ -88,119 +79,119 @@ public:
     AsterEventEngine::State state() const noexcept;
 
     /**
-     * @brief 在主线程追加请求或事实的回调，不检查回调是否重复；请求派发时要求唯一处理者。
+     * @brief 在接收对象所属线程同步发送事件，返回前完成过滤和处理。
      *
-     * @param type 具体事件类型，须与回调内的类型转换一致。
-     * @param callback 处理函数，借用对象须存活至当前派发结束。
+     * @param receiver 关联当前引擎的接收对象。
+     * @param event 调用方持有的事件，发送期间必须有效。
      *
-     * @return 新增成功返回 true，空回调返回 false。
+     * @return 事件被拦截或接收对象已处理时返回真。
+     * @throws std::invalid_argument 接收对象或事件为空。
+     * @throws std::logic_error 跨线程发送或接收对象不属于当前引擎。
      */
-    bool subscribe(std::type_index type, std::function<void(const AsterEvent&)> callback);
+    bool sendEvent(AsterObject* receiver, AsterEvent* event);
 
     /**
-     * @brief 在主线程清除该类型的全部回调，供请求注销和事实退订共用，不影响当前派发快照。
+     * @brief 在所属线程登记全局广播接收对象，重复登记无效。
      *
-     * @param type 要清除的具体事件类型。
-     *
-     * @return 实际移除时返回 true。
+     * @param receiver 借用的同线程对象，销毁前必须移出广播名单。
+     * @throws std::invalid_argument 接收对象为空。
+     * @throws std::logic_error 调用线程不符或接收对象不属于当前引擎。
      */
-    bool unsubscribe(std::type_index type);
+    void addBroadcastReceiver(AsterObject* receiver);
 
     /**
-     * @brief 异步投递请求，主循环执行时必须恰好有一个处理者。
+     * @brief 在所属线程移除广播接收对象，立即影响尚未发送的广播。
      *
-     * @param event 队列任务共享持有的只读事件，投递后不得通过其他引用修改。
-     *
-     * @return 已提交调度返回 true，空事件或非运行状态返回 false，不代表业务完成。
+     * @param receiver 要移除的对象，未登记时无需处理。
+     * @throws std::logic_error 调用方不在引擎所属线程。
      */
-    bool request(std::shared_ptr<const AsterEvent> event);
+    void removeBroadcastReceiver(AsterObject* receiver);
 
     /**
-     * @brief 异步发布事实，主循环复制回调列表后派发，无订阅者时正常结束。
+     * @brief 在所属线程按登记顺序同步广播，每个接收对象独立过滤和处理事件副本。
      *
-     * @param event 队列任务共享持有的只读事件，投递后不得通过其他引用修改。
-     *
-     * @return 已提交调度返回 true，空事件或非 Running/Stopping 状态返回 false；停止通知可发布最终不可用消息。
+     * @param event 调用期间借用的原始事件，广播期间新增的对象从下次广播开始接收。
+     * @throws std::invalid_argument 事件为空、类型为 None 或仅适用于指定对象。
+     * @throws std::logic_error 调用方不在引擎所属线程。
      */
-    bool publish(std::shared_ptr<const AsterEvent> event);
+    void broadcastEvent(AsterEvent* event);
 
     /**
-     * @brief 在主循环异步执行内部回调，不查询事件表。
+     * @brief 从任意线程异步投递事件，由主循环按入队顺序派发。
      *
-     * @param callback 已绑定参数的回调，借用对象须存活至执行结束。
+     * @param receiver 借用的接收对象，开始析构前须停止向它投递。
+     * @param event 转移所有权的事件，投递失败时也会释放。
      *
-     * @return 已提交调度返回 true，空回调或非运行状态返回 false。
+     * @return 成功入队返回真，引擎未处于运行状态时返回假。
+     * @throws std::invalid_argument 接收对象或事件为空。
+     * @throws std::logic_error 接收对象不属于当前引擎。
      */
-    bool post(std::function<void()> callback);
+    bool postEvent(AsterObject* receiver, std::unique_ptr<AsterEvent> event);
 
     /**
-     * @brief 在主循环指定时间执行一次。
+     * @brief 在主线程同步派发本批已入队事件，派发期间新增的事件留给下一批。
      *
-     * @param time 触发时间。
-     * @param callback 已绑定参数的回调，借用对象须存活至回调结束或取消生效。
-     *
-     * @return 定时器编号，空回调返回无效编号。
+     * @throws std::logic_error 调用方不在主线程。
      */
-    std::uint64_t runAt(const AsterDateTime& time, std::function<void()> callback);
+    void sendPostedEvents();
 
     /**
-     * @brief 在主循环延迟执行一次。
+     * @brief 在所属线程移除发给指定对象的所有待派发事件，不中断正在处理的事件。
      *
-     * @param interval 非负延迟。
-     * @param callback 已绑定参数的回调，借用对象须存活至回调结束或取消生效。
-     *
-     * @return 定时器编号，空回调或负延迟返回无效编号。
+     * @param receiver 要清理的接收对象。
+     * @throws std::invalid_argument 接收对象为空。
+     * @throws std::logic_error 调用方不在引擎所属线程。
      */
-    std::uint64_t runAfter(std::chrono::milliseconds interval, std::function<void()> callback);
+    void removePostedEvents(AsterObject* receiver);
 
     /**
-     * @brief 在主循环周期执行。
+     * @brief 在所属线程登记周期定时器，到期时向接收对象同步发送定时器事件。
      *
-     * @param interval 正数间隔。
-     * @param callback 已绑定参数的回调，借用对象须存活至取消生效且在途回调结束。
+     * @param interval 大于零的触发间隔。
+     * @param receiver 借用的同线程接收对象。
      *
-     * @return 定时器编号，空回调或非正间隔返回无效编号。
+     * @return 定时器编号，间隔无效或调度失败时返回 trantor::InvalidTimerId。
+     * @throws std::invalid_argument 接收对象为空。
+     * @throws std::logic_error 调用线程不符或接收对象不属于当前引擎。
      */
-    std::uint64_t runEvery(std::chrono::milliseconds interval, std::function<void()> callback);
+    std::uint64_t registerTimer(std::chrono::milliseconds interval, AsterObject* receiver);
 
     /**
-     * @brief 取消后续调度，不等待已经执行的回调。
+     * @brief 在所属线程注销定时器，忽略未登记或接收对象不匹配的编号。
      *
-     * @param id 创建定时器时返回的编号。
+     * @param timerId 登记时返回的编号。
+     * @param receiver 指定时仅注销该对象的定时器，省略时仅按编号注销。
+     * @throws std::logic_error 调用方不在引擎所属线程。
      */
-    void cancelTimer(std::uint64_t id);
+    void unregisterTimer(std::uint64_t timerId, AsterObject* receiver = nullptr);
+
+    /**
+     * @brief 在所属线程注销指定对象的全部定时器。
+     *
+     * @param receiver 要清理的接收对象。
+     * @throws std::logic_error 调用方不在引擎所属线程。
+     */
+    void unregisterTimers(AsterObject* receiver);
 
 private:
     /**
-     * @brief 由 Drogon 在主循环启动时通知。
-     */
-    void start();
-
-    /**
-     * @brief 验证修改订阅及启动操作位于主线程。
-     */
-    void checkThread() const;
-
-    /**
-     * @brief 在主线程发出一次停止通知。
+     * @brief 定时器仍有效时发送到期事件。
      *
-     * @param code 首次退出请求指定的退出码。
+     * @param receiver 登记时借用的接收对象。
+     * @param timerId 注销后失效的编号弱引用。
      */
-    void shutdown(int code);
+    static void dispatchTimerEvent(AsterObject* receiver, std::weak_ptr<std::uint64_t> timerId);
 
+protected:
     /**
-     * @brief 在主循环调用唯一请求处理者，缺失或多于一个时记录错误。
+     * @brief 在发送条件检查通过后执行过滤，未被拦截的事件交给接收对象。
      *
-     * @param event 队列任务共享持有的只读事件。
-     */
-    void deliverRequest(const std::shared_ptr<const AsterEvent>& event);
-
-    /**
-     * @brief 在主循环复制并遍历事实回调，派发期间退订只影响后续事件。
+     * @param receiver 当前线程内的接收对象。
+     * @param event 发送期间借用的事件。
      *
-     * @param event 队列任务或当前停止流程共享持有的只读事件。
+     * @return 被过滤器拦截时返回真，否则返回接收对象的处理结果。
      */
-    void deliverFact(const std::shared_ptr<const AsterEvent>& event);
+    virtual bool notify(AsterObject* receiver, AsterEvent* event);
 
 private:
     AsterEventEngine(const AsterEventEngine&) = delete;
@@ -209,10 +200,14 @@ private:
     AsterEventEngine& operator=(AsterEventEngine&&) = delete;
 
 private:
-    int m_argc; ///< 主程序的启动参数数量。
-    int m_exitCode; ///< 主线程写入的退出码。
-    std::vector<std::string> m_argv; ///< 按启动顺序持有的参数字符串副本。
+    std::mutex m_exitMutex; ///< 同步退出请求与主循环返回时的收尾操作。
+    int m_exitCode; ///< 首次有效退出请求指定的退出码。
+    AsterThreadData* m_threadData; ///< 借用的创建线程上下文，析构时解除关联。
     trantor::EventLoop* m_loop; ///< 由 Drogon 持有。
     std::atomic<AsterEventEngine::State> m_state; ///< 供其他线程读取主循环状态。
-    std::unordered_map<std::type_index, std::vector<std::function<void(const AsterEvent&)>>> m_callbacks; ///< 主循环独占；请求唯一，事实多订阅。
+    std::vector<AsterObject*> m_broadcastReceivers; ///< 按登记顺序借用的广播接收对象，仅所属线程访问。
+    std::mutex m_postedEventsMutex; ///< 保护异步事件入队和批量取出。
+    std::list<std::pair<AsterObject*, std::unique_ptr<AsterEvent>>> m_postedEvents; ///< 借用接收对象，独占待派发事件。
+    decltype(m_postedEvents) m_dispatchingEvents; ///< 主线程已取出但尚未发送的事件。
+    std::vector<std::pair<AsterObject*, std::shared_ptr<std::uint64_t>>> m_timers; ///< 借用接收对象，持有活动定时器编号。
 };

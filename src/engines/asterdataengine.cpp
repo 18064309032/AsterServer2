@@ -5,51 +5,57 @@
 #include <functional>
 #include <limits>
 #include <stdexcept>
-#include <typeindex>
 
 #include <drogon/HttpAppFramework.h>
 #include <drogon/orm/Field.h>
 #include <drogon/orm/Row.h>
 #include <json/writer.h>
+#include <trantor/net/EventLoop.h>
 
-#include "asterdataenginereadyevent.h"
-#include "asterdataengineunavailableevent.h"
-#include "astereventengine.h"
-#include "astermessageevent.h"
-#include "asterstartevent.h"
-#include "asterstopevent.h"
+#include "astersystemstartevent.h"
+#include "astersystemstopevent.h"
+#include "asterthreaddata.h"
+#include "astertimerevent.h"
 
 #include "asterdataengine.h"
 
-AsterDataEngine::AsterDataEngine(AsterEventEngine* eventEngine)
-    : m_eventEngine(eventEngine),
-      m_database()
+AsterDataEngine::AsterDataEngine(AsterObject* parent)
+    : AsterEngine(Aster::EngineType::Data, parent),
+      m_database(),
+      m_pendingOperations(0),
+      m_stateTimerId(trantor::InvalidTimerId)
 {
-    m_eventEngine->subscribe(std::type_index(typeid(AsterStartEvent)), std::bind_front(&AsterDataEngine::dispatchEvent, this));
-    m_eventEngine->subscribe(std::type_index(typeid(AsterStopEvent)), std::bind_front(&AsterDataEngine::dispatchEvent, this));
 }
 
 AsterDataEngine::~AsterDataEngine() = default;
 
-void AsterDataEngine::onAsterStarted(const AsterStartEvent& event)
+void AsterDataEngine::onOperationAborted()
 {
-    m_database = event.database();
-    if (m_database == nullptr)
+    if (!threadData()->isCurrentThread())
     {
-        m_eventEngine->publish(std::make_shared<AsterDataEngineUnavailableEvent>());
+        // 在主循环接手前保留计数，防止应用提前退出并销毁引擎。
+        drogon::app().getLoop()->queueInLoop(std::bind_front(&AsterDataEngine::onOperationAborted, this));
         return;
     }
-    m_eventEngine->publish(std::make_shared<AsterDataEngineReadyEvent>(this));
-}
-
-void AsterDataEngine::onAsterStopped(const AsterStopEvent&)
-{
-    m_eventEngine->publish(std::make_shared<AsterDataEngineUnavailableEvent>());
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
 }
 
 drogon::Task<bool> AsterDataEngine::saveExchanges(std::vector<AsterExchange> exchanges)
 {
-    bool success = false;
+    bool success;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        co_return false;
+    }
+    ++m_pendingOperations;
     try
     {
         Json::Value rows(Json::arrayValue);
@@ -85,9 +91,30 @@ drogon::Task<bool> AsterDataEngine::saveExchanges(std::vector<AsterExchange> exc
     }
     catch (const std::exception&)
     {
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：saveExchanges"));
+        success = false;
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (!success)
+        {
+            error("数据库操作失败：saveExchanges");
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     co_return success;
 }
 
@@ -95,6 +122,16 @@ drogon::Task<std::vector<AsterExchange>> AsterDataEngine::queryExchanges(std::ve
 {
     std::vector<AsterExchange> exchanges;
     std::exception_ptr failure;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        throw std::logic_error("数据引擎不可用");
+    }
+    ++m_pendingOperations;
     try
     {
         Json::Value values(Json::arrayValue);
@@ -128,9 +165,29 @@ drogon::Task<std::vector<AsterExchange>> AsterDataEngine::queryExchanges(std::ve
     catch (const std::exception&)
     {
         failure = std::current_exception();
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：queryExchanges"));
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (failure)
+        {
+            error("数据库操作失败：queryExchanges");
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     if (failure)
     {
         std::rethrow_exception(failure);
@@ -142,6 +199,16 @@ drogon::Task<std::vector<AsterUser>> AsterDataEngine::queryUsers(std::vector<std
 {
     std::vector<AsterUser> users;
     std::exception_ptr failure;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        throw std::logic_error("数据引擎不可用");
+    }
+    ++m_pendingOperations;
     try
     {
         Json::Value values(Json::arrayValue);
@@ -178,9 +245,29 @@ drogon::Task<std::vector<AsterUser>> AsterDataEngine::queryUsers(std::vector<std
     catch (const std::exception&)
     {
         failure = std::current_exception();
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：queryUsers"));
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (failure)
+        {
+            error("数据库操作失败：queryUsers");
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     if (failure)
     {
         std::rethrow_exception(failure);
@@ -191,6 +278,17 @@ drogon::Task<std::vector<AsterUser>> AsterDataEngine::queryUsers(std::vector<std
 drogon::Task<std::int64_t> AsterDataEngine::createUser(AsterUser user)
 {
     std::int64_t id = 0;
+    bool failed = false;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        co_return 0;
+    }
+    ++m_pendingOperations;
     try
     {
         const std::chrono::time_zone* utc = std::chrono::locate_zone("UTC");
@@ -223,15 +321,46 @@ drogon::Task<std::int64_t> AsterDataEngine::createUser(AsterUser user)
     }
     catch (const std::exception&)
     {
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：createUser，用户编号：" + std::to_string(user.id())));
+        failed = true;
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (failed)
+        {
+            error("数据库操作失败：createUser，用户编号：" + std::to_string(user.id()));
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     co_return id;
 }
 
 drogon::Task<bool> AsterDataEngine::updateUser(AsterUser user)
 {
-    bool success = false;
+    bool success;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        co_return false;
+    }
+    ++m_pendingOperations;
     try
     {
         Json::Value rows(Json::arrayValue);
@@ -255,15 +384,46 @@ drogon::Task<bool> AsterDataEngine::updateUser(AsterUser user)
     }
     catch (const std::exception&)
     {
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：updateUser，用户编号：" + std::to_string(user.id())));
+        success = false;
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (!success)
+        {
+            error("数据库操作失败：updateUser，用户编号：" + std::to_string(user.id()));
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     co_return success;
 }
 
 drogon::Task<bool> AsterDataEngine::updateUserPasswordHash(AsterUser user)
 {
-    bool success = false;
+    bool success;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        co_return false;
+    }
+    ++m_pendingOperations;
     try
     {
         Json::Value rows(Json::arrayValue);
@@ -281,15 +441,46 @@ drogon::Task<bool> AsterDataEngine::updateUserPasswordHash(AsterUser user)
     }
     catch (const std::exception&)
     {
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：updateUserPasswordHash，用户编号：" + std::to_string(user.id())));
+        success = false;
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (!success)
+        {
+            error("数据库操作失败：updateUserPasswordHash，用户编号：" + std::to_string(user.id()));
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     co_return success;
 }
 
 drogon::Task<bool> AsterDataEngine::updateUserLogin(AsterUser user)
 {
-    bool success = false;
+    bool success;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        co_return false;
+    }
+    ++m_pendingOperations;
     try
     {
         const std::chrono::time_zone* utc = std::chrono::locate_zone("UTC");
@@ -310,9 +501,30 @@ drogon::Task<bool> AsterDataEngine::updateUserLogin(AsterUser user)
     }
     catch (const std::exception&)
     {
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：updateUserLogin，用户编号：" + std::to_string(user.id())));
+        success = false;
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (!success)
+        {
+            error("数据库操作失败：updateUserLogin，用户编号：" + std::to_string(user.id()));
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     co_return success;
 }
 
@@ -320,6 +532,16 @@ drogon::Task<std::vector<AsterAccount>> AsterDataEngine::queryAccounts(std::vect
 {
     std::vector<AsterAccount> accounts;
     std::exception_ptr failure;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        throw std::logic_error("数据引擎不可用");
+    }
+    ++m_pendingOperations;
     try
     {
         Json::Value values(Json::arrayValue);
@@ -365,9 +587,29 @@ drogon::Task<std::vector<AsterAccount>> AsterDataEngine::queryAccounts(std::vect
     catch (const std::exception&)
     {
         failure = std::current_exception();
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：queryAccounts"));
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (failure)
+        {
+            error("数据库操作失败：queryAccounts");
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     if (failure)
     {
         std::rethrow_exception(failure);
@@ -378,6 +620,17 @@ drogon::Task<std::vector<AsterAccount>> AsterDataEngine::queryAccounts(std::vect
 drogon::Task<std::int64_t> AsterDataEngine::createAccount(AsterAccount account)
 {
     std::int64_t id = 0;
+    bool failed = false;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        co_return 0;
+    }
+    ++m_pendingOperations;
     try
     {
         Json::Value rows(Json::arrayValue);
@@ -420,15 +673,46 @@ drogon::Task<std::int64_t> AsterDataEngine::createAccount(AsterAccount account)
     }
     catch (const std::exception&)
     {
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：createAccount，账户编号：" + std::to_string(account.id())));
+        failed = true;
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (failed)
+        {
+            error("数据库操作失败：createAccount，账户编号：" + std::to_string(account.id()));
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     co_return id;
 }
 
 drogon::Task<bool> AsterDataEngine::updateAccount(AsterAccount account)
 {
-    bool success = false;
+    bool success;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        co_return false;
+    }
+    ++m_pendingOperations;
     try
     {
         Json::Value rows(Json::arrayValue);
@@ -468,15 +752,46 @@ drogon::Task<bool> AsterDataEngine::updateAccount(AsterAccount account)
     }
     catch (const std::exception&)
     {
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：updateAccount，账户编号：" + std::to_string(account.id())));
+        success = false;
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (!success)
+        {
+            error("数据库操作失败：updateAccount，账户编号：" + std::to_string(account.id()));
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     co_return success;
 }
 
 drogon::Task<bool> AsterDataEngine::saveProducts(std::vector<AsterProduct> products)
 {
-    bool success = false;
+    bool success;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        co_return false;
+    }
+    ++m_pendingOperations;
     try
     {
         Json::Value rows(Json::arrayValue);
@@ -543,9 +858,30 @@ drogon::Task<bool> AsterDataEngine::saveProducts(std::vector<AsterProduct> produ
     }
     catch (const std::exception&)
     {
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：saveProducts"));
+        success = false;
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (!success)
+        {
+            error("数据库操作失败：saveProducts");
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     co_return success;
 }
 
@@ -553,6 +889,16 @@ drogon::Task<std::vector<AsterProduct>> AsterDataEngine::queryProducts(std::stri
 {
     std::vector<AsterProduct> products;
     std::exception_ptr failure;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        throw std::logic_error("数据引擎不可用");
+    }
+    ++m_pendingOperations;
     try
     {
         const std::string productsSql =
@@ -594,9 +940,29 @@ drogon::Task<std::vector<AsterProduct>> AsterDataEngine::queryProducts(std::stri
     catch (const std::exception&)
     {
         failure = std::current_exception();
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：queryProducts"));
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (failure)
+        {
+            error("数据库操作失败：queryProducts");
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     if (failure)
     {
         std::rethrow_exception(failure);
@@ -606,7 +972,17 @@ drogon::Task<std::vector<AsterProduct>> AsterDataEngine::queryProducts(std::stri
 
 drogon::Task<bool> AsterDataEngine::saveInstruments(std::vector<AsterInstrument> instruments)
 {
-    bool success = false;
+    bool success;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        co_return false;
+    }
+    ++m_pendingOperations;
     try
     {
         Json::Value rows(Json::arrayValue);
@@ -686,9 +1062,30 @@ drogon::Task<bool> AsterDataEngine::saveInstruments(std::vector<AsterInstrument>
     }
     catch (const std::exception&)
     {
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：saveInstruments"));
+        success = false;
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (!success)
+        {
+            error("数据库操作失败：saveInstruments");
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     co_return success;
 }
 
@@ -696,6 +1093,16 @@ drogon::Task<std::vector<AsterInstrument>> AsterDataEngine::queryInstruments(std
 {
     std::vector<AsterInstrument> instruments;
     std::exception_ptr failure;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        throw std::logic_error("数据引擎不可用");
+    }
+    ++m_pendingOperations;
     try
     {
         const std::string instrumentsSql =
@@ -745,9 +1152,29 @@ drogon::Task<std::vector<AsterInstrument>> AsterDataEngine::queryInstruments(std
     catch (const std::exception&)
     {
         failure = std::current_exception();
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：queryInstruments"));
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (failure)
+        {
+            error("数据库操作失败：queryInstruments");
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     if (failure)
     {
         std::rethrow_exception(failure);
@@ -757,7 +1184,17 @@ drogon::Task<std::vector<AsterInstrument>> AsterDataEngine::queryInstruments(std
 
 drogon::Task<bool> AsterDataEngine::saveTradingDays(std::vector<AsterTradingDay> days)
 {
-    bool success = false;
+    bool success;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        co_return false;
+    }
+    ++m_pendingOperations;
     try
     {
         const std::chrono::time_zone* utc = std::chrono::locate_zone("UTC");
@@ -811,9 +1248,30 @@ drogon::Task<bool> AsterDataEngine::saveTradingDays(std::vector<AsterTradingDay>
     }
     catch (const std::exception&)
     {
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：saveTradingDays"));
+        success = false;
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (!success)
+        {
+            error("数据库操作失败：saveTradingDays");
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     co_return success;
 }
 
@@ -821,6 +1279,16 @@ drogon::Task<std::vector<AsterTradingDay>> AsterDataEngine::queryTradingDays(Ast
 {
     std::vector<AsterTradingDay> days;
     std::exception_ptr failure;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        throw std::logic_error("数据引擎不可用");
+    }
+    ++m_pendingOperations;
     try
     {
         const std::string first = query.firstDay().toString();
@@ -861,9 +1329,29 @@ drogon::Task<std::vector<AsterTradingDay>> AsterDataEngine::queryTradingDays(Ast
     catch (const std::exception&)
     {
         failure = std::current_exception();
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：queryTradingDays"));
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (failure)
+        {
+            error("数据库操作失败：queryTradingDays");
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     if (failure)
     {
         std::rethrow_exception(failure);
@@ -873,7 +1361,17 @@ drogon::Task<std::vector<AsterTradingDay>> AsterDataEngine::queryTradingDays(Ast
 
 drogon::Task<bool> AsterDataEngine::createInterval(AsterInterval interval)
 {
-    bool success = false;
+    bool success;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        co_return false;
+    }
+    ++m_pendingOperations;
     try
     {
         const std::array<std::string, 8> units{"second", "minute", "hour", "day", "week", "month", "quarter", "year"};
@@ -894,15 +1392,46 @@ drogon::Task<bool> AsterDataEngine::createInterval(AsterInterval interval)
     }
     catch (const std::exception&)
     {
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：createInterval"));
+        success = false;
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (!success)
+        {
+            error("数据库操作失败：createInterval");
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     co_return success;
 }
 
 drogon::Task<bool> AsterDataEngine::updateIntervalName(AsterInterval interval)
 {
-    bool success = false;
+    bool success;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        co_return false;
+    }
+    ++m_pendingOperations;
     try
     {
         Json::Value rows(Json::arrayValue);
@@ -920,9 +1449,30 @@ drogon::Task<bool> AsterDataEngine::updateIntervalName(AsterInterval interval)
     }
     catch (const std::exception&)
     {
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：updateIntervalName"));
+        success = false;
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (!success)
+        {
+            error("数据库操作失败：updateIntervalName");
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     co_return success;
 }
 
@@ -930,6 +1480,16 @@ drogon::Task<std::vector<AsterInterval>> AsterDataEngine::queryIntervals()
 {
     std::vector<AsterInterval> intervals;
     std::exception_ptr failure;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        throw std::logic_error("数据引擎不可用");
+    }
+    ++m_pendingOperations;
     try
     {
         const std::string intervalsSql =
@@ -946,9 +1506,29 @@ drogon::Task<std::vector<AsterInterval>> AsterDataEngine::queryIntervals()
     catch (const std::exception&)
     {
         failure = std::current_exception();
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：queryIntervals"));
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (failure)
+        {
+            error("数据库操作失败：queryIntervals");
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     if (failure)
     {
         std::rethrow_exception(failure);
@@ -958,7 +1538,17 @@ drogon::Task<std::vector<AsterInterval>> AsterDataEngine::queryIntervals()
 
 drogon::Task<bool> AsterDataEngine::saveTicks(std::vector<AsterTick> ticks)
 {
-    bool success = false;
+    bool success;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        co_return false;
+    }
+    ++m_pendingOperations;
     try
     {
         const std::chrono::time_zone* utc = std::chrono::locate_zone("UTC");
@@ -1047,9 +1637,30 @@ drogon::Task<bool> AsterDataEngine::saveTicks(std::vector<AsterTick> ticks)
     }
     catch (const std::exception&)
     {
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：saveTicks"));
+        success = false;
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (!success)
+        {
+            error("数据库操作失败：saveTicks");
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     co_return success;
 }
 
@@ -1057,6 +1668,16 @@ drogon::Task<std::vector<AsterTick>> AsterDataEngine::queryTicks(AsterTickQuery 
 {
     std::vector<AsterTick> ticks;
     std::exception_ptr failure;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        throw std::logic_error("数据引擎不可用");
+    }
+    ++m_pendingOperations;
     try
     {
         const std::chrono::time_zone* utc = std::chrono::locate_zone("UTC");
@@ -1119,9 +1740,29 @@ drogon::Task<std::vector<AsterTick>> AsterDataEngine::queryTicks(AsterTickQuery 
     catch (const std::exception&)
     {
         failure = std::current_exception();
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：queryTicks"));
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (failure)
+        {
+            error("数据库操作失败：queryTicks");
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     if (failure)
     {
         std::rethrow_exception(failure);
@@ -1131,7 +1772,17 @@ drogon::Task<std::vector<AsterTick>> AsterDataEngine::queryTicks(AsterTickQuery 
 
 drogon::Task<bool> AsterDataEngine::saveBars(std::vector<AsterBar> bars)
 {
-    bool success = false;
+    bool success;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        co_return false;
+    }
+    ++m_pendingOperations;
     try
     {
         const std::chrono::time_zone* utc = std::chrono::locate_zone("UTC");
@@ -1175,9 +1826,30 @@ drogon::Task<bool> AsterDataEngine::saveBars(std::vector<AsterBar> bars)
     }
     catch (const std::exception&)
     {
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：saveBars"));
+        success = false;
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (!success)
+        {
+            error("数据库操作失败：saveBars");
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     co_return success;
 }
 
@@ -1185,6 +1857,16 @@ drogon::Task<std::vector<AsterBar>> AsterDataEngine::queryBars(AsterBarQuery que
 {
     std::vector<AsterBar> bars;
     std::exception_ptr failure;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        throw std::logic_error("数据引擎不可用");
+    }
+    ++m_pendingOperations;
     try
     {
         const std::chrono::time_zone* utc = std::chrono::locate_zone("UTC");
@@ -1218,9 +1900,29 @@ drogon::Task<std::vector<AsterBar>> AsterDataEngine::queryBars(AsterBarQuery que
     catch (const std::exception&)
     {
         failure = std::current_exception();
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：queryBars"));
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (failure)
+        {
+            error("数据库操作失败：queryBars");
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     if (failure)
     {
         std::rethrow_exception(failure);
@@ -1230,7 +1932,17 @@ drogon::Task<std::vector<AsterBar>> AsterDataEngine::queryBars(AsterBarQuery que
 
 drogon::Task<bool> AsterDataEngine::saveMainContractMappings(std::vector<AsterMainContractMapping> mappings)
 {
-    bool success = false;
+    bool success;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        co_return false;
+    }
+    ++m_pendingOperations;
     try
     {
         Json::Value rows(Json::arrayValue);
@@ -1260,9 +1972,30 @@ drogon::Task<bool> AsterDataEngine::saveMainContractMappings(std::vector<AsterMa
     }
     catch (const std::exception&)
     {
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：saveMainContractMappings"));
+        success = false;
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (!success)
+        {
+            error("数据库操作失败：saveMainContractMappings");
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     co_return success;
 }
 
@@ -1270,6 +2003,16 @@ drogon::Task<std::vector<AsterMainContractMapping>> AsterDataEngine::queryMainCo
 {
     std::vector<AsterMainContractMapping> mappings;
     std::exception_ptr failure;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        throw std::logic_error("数据引擎不可用");
+    }
+    ++m_pendingOperations;
     try
     {
         const std::string first = query.firstDay().toString();
@@ -1294,9 +2037,29 @@ drogon::Task<std::vector<AsterMainContractMapping>> AsterDataEngine::queryMainCo
     catch (const std::exception&)
     {
         failure = std::current_exception();
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：queryMainContractMappings"));
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (failure)
+        {
+            error("数据库操作失败：queryMainContractMappings");
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     if (failure)
     {
         std::rethrow_exception(failure);
@@ -1306,7 +2069,17 @@ drogon::Task<std::vector<AsterMainContractMapping>> AsterDataEngine::queryMainCo
 
 drogon::Task<bool> AsterDataEngine::saveOrders(std::vector<AsterOrder> orders)
 {
-    bool success = false;
+    bool success;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        co_return false;
+    }
+    ++m_pendingOperations;
     try
     {
         const std::chrono::time_zone* utc = std::chrono::locate_zone("UTC");
@@ -1405,9 +2178,30 @@ drogon::Task<bool> AsterDataEngine::saveOrders(std::vector<AsterOrder> orders)
     }
     catch (const std::exception&)
     {
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：saveOrders"));
+        success = false;
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (!success)
+        {
+            error("数据库操作失败：saveOrders");
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     co_return success;
 }
 
@@ -1415,6 +2209,16 @@ drogon::Task<std::vector<AsterOrder>> AsterDataEngine::queryOrders(AsterOrderQue
 {
     std::vector<AsterOrder> orders;
     std::exception_ptr failure;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        throw std::logic_error("数据引擎不可用");
+    }
+    ++m_pendingOperations;
     try
     {
         const std::string first = query.firstDay().toString();
@@ -1468,9 +2272,29 @@ drogon::Task<std::vector<AsterOrder>> AsterDataEngine::queryOrders(AsterOrderQue
     catch (const std::exception&)
     {
         failure = std::current_exception();
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：queryOrders"));
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (failure)
+        {
+            error("数据库操作失败：queryOrders");
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     if (failure)
     {
         std::rethrow_exception(failure);
@@ -1480,7 +2304,17 @@ drogon::Task<std::vector<AsterOrder>> AsterDataEngine::queryOrders(AsterOrderQue
 
 drogon::Task<bool> AsterDataEngine::saveTrades(std::vector<AsterTrade> trades)
 {
-    bool success = false;
+    bool success;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        co_return false;
+    }
+    ++m_pendingOperations;
     try
     {
         const std::chrono::time_zone* utc = std::chrono::locate_zone("UTC");
@@ -1529,9 +2363,30 @@ drogon::Task<bool> AsterDataEngine::saveTrades(std::vector<AsterTrade> trades)
     }
     catch (const std::exception&)
     {
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：saveTrades"));
+        success = false;
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (!success)
+        {
+            error("数据库操作失败：saveTrades");
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     co_return success;
 }
 
@@ -1539,6 +2394,16 @@ drogon::Task<std::vector<AsterTrade>> AsterDataEngine::queryTrades(AsterTradeQue
 {
     std::vector<AsterTrade> trades;
     std::exception_ptr failure;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        throw std::logic_error("数据引擎不可用");
+    }
+    ++m_pendingOperations;
     try
     {
         const std::string first = query.firstDay().toString();
@@ -1577,9 +2442,29 @@ drogon::Task<std::vector<AsterTrade>> AsterDataEngine::queryTrades(AsterTradeQue
     catch (const std::exception&)
     {
         failure = std::current_exception();
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：queryTrades"));
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (failure)
+        {
+            error("数据库操作失败：queryTrades");
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     if (failure)
     {
         std::rethrow_exception(failure);
@@ -1589,7 +2474,17 @@ drogon::Task<std::vector<AsterTrade>> AsterDataEngine::queryTrades(AsterTradeQue
 
 drogon::Task<bool> AsterDataEngine::savePositionSnapshots(std::vector<AsterPositionSnapshot> snapshots)
 {
-    bool success = false;
+    bool success;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        co_return false;
+    }
+    ++m_pendingOperations;
     try
     {
         const std::chrono::time_zone* utc = std::chrono::locate_zone("UTC");
@@ -1653,9 +2548,30 @@ drogon::Task<bool> AsterDataEngine::savePositionSnapshots(std::vector<AsterPosit
     }
     catch (const std::exception&)
     {
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：savePositionSnapshots"));
+        success = false;
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (!success)
+        {
+            error("数据库操作失败：savePositionSnapshots");
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     co_return success;
 }
 
@@ -1663,6 +2579,16 @@ drogon::Task<std::vector<AsterPositionSnapshot>> AsterDataEngine::queryPositionS
 {
     std::vector<AsterPositionSnapshot> snapshots;
     std::exception_ptr failure;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        throw std::logic_error("数据引擎不可用");
+    }
+    ++m_pendingOperations;
     try
     {
         const std::chrono::time_zone* utc = std::chrono::locate_zone("UTC");
@@ -1708,9 +2634,29 @@ drogon::Task<std::vector<AsterPositionSnapshot>> AsterDataEngine::queryPositionS
     catch (const std::exception&)
     {
         failure = std::current_exception();
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：queryPositionSnapshots"));
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (failure)
+        {
+            error("数据库操作失败：queryPositionSnapshots");
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     if (failure)
     {
         std::rethrow_exception(failure);
@@ -1720,7 +2666,17 @@ drogon::Task<std::vector<AsterPositionSnapshot>> AsterDataEngine::queryPositionS
 
 drogon::Task<bool> AsterDataEngine::saveFundSnapshots(std::vector<AsterFundSnapshot> snapshots)
 {
-    bool success = false;
+    bool success;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        co_return false;
+    }
+    ++m_pendingOperations;
     try
     {
         const std::chrono::time_zone* utc = std::chrono::locate_zone("UTC");
@@ -1785,9 +2741,30 @@ drogon::Task<bool> AsterDataEngine::saveFundSnapshots(std::vector<AsterFundSnaps
     }
     catch (const std::exception&)
     {
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：saveFundSnapshots"));
+        success = false;
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (!success)
+        {
+            error("数据库操作失败：saveFundSnapshots");
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     co_return success;
 }
 
@@ -1795,6 +2772,16 @@ drogon::Task<std::vector<AsterFundSnapshot>> AsterDataEngine::queryFundSnapshots
 {
     std::vector<AsterFundSnapshot> snapshots;
     std::exception_ptr failure;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        throw std::logic_error("数据引擎不可用");
+    }
+    ++m_pendingOperations;
     try
     {
         const std::chrono::time_zone* utc = std::chrono::locate_zone("UTC");
@@ -1841,9 +2828,29 @@ drogon::Task<std::vector<AsterFundSnapshot>> AsterDataEngine::queryFundSnapshots
     catch (const std::exception&)
     {
         failure = std::current_exception();
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：queryFundSnapshots"));
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (failure)
+        {
+            error("数据库操作失败：queryFundSnapshots");
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     if (failure)
     {
         std::rethrow_exception(failure);
@@ -1853,7 +2860,17 @@ drogon::Task<std::vector<AsterFundSnapshot>> AsterDataEngine::queryFundSnapshots
 
 drogon::Task<bool> AsterDataEngine::clearTicks(AsterDate tradingDay)
 {
-    bool success = false;
+    bool success;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        co_return false;
+    }
+    ++m_pendingOperations;
     try
     {
         const std::string day = tradingDay.toString();
@@ -1864,15 +2881,46 @@ drogon::Task<bool> AsterDataEngine::clearTicks(AsterDate tradingDay)
     }
     catch (const std::exception&)
     {
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：clearTicks"));
+        success = false;
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (!success)
+        {
+            error("数据库操作失败：clearTicks");
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     co_return success;
 }
 
 drogon::Task<bool> AsterDataEngine::linkTradeOrder(AsterTrade trade)
 {
-    bool success = false;
+    bool success;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        co_return false;
+    }
+    ++m_pendingOperations;
     try
     {
         const std::string sql =
@@ -1884,15 +2932,46 @@ drogon::Task<bool> AsterDataEngine::linkTradeOrder(AsterTrade trade)
     }
     catch (const std::exception&)
     {
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：linkTradeOrder"));
+        success = false;
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (!success)
+        {
+            error("数据库操作失败：linkTradeOrder");
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     co_return success;
 }
 
 drogon::Task<bool> AsterDataEngine::saveSettlement(AsterSettlement settlement)
 {
-    bool success = false;
+    bool success;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        co_return false;
+    }
+    ++m_pendingOperations;
     try
     {
         const std::chrono::time_zone* utc = std::chrono::locate_zone("UTC");
@@ -1918,9 +2997,30 @@ drogon::Task<bool> AsterDataEngine::saveSettlement(AsterSettlement settlement)
     }
     catch (const std::exception&)
     {
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：saveSettlement"));
+        success = false;
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (!success)
+        {
+            error("数据库操作失败：saveSettlement");
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     co_return success;
 }
 
@@ -1928,6 +3028,16 @@ drogon::Task<std::vector<AsterSettlement>> AsterDataEngine::querySettlements(Ast
 {
     std::vector<AsterSettlement> settlements;
     std::exception_ptr failure;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        throw std::logic_error("数据引擎不可用");
+    }
+    ++m_pendingOperations;
     try
     {
         const std::string first = query.firstDay().toString();
@@ -1955,9 +3065,29 @@ drogon::Task<std::vector<AsterSettlement>> AsterDataEngine::querySettlements(Ast
     catch (const std::exception&)
     {
         failure = std::current_exception();
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：querySettlements"));
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (failure)
+        {
+            error("数据库操作失败：querySettlements");
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     if (failure)
     {
         std::rethrow_exception(failure);
@@ -1967,7 +3097,17 @@ drogon::Task<std::vector<AsterSettlement>> AsterDataEngine::querySettlements(Ast
 
 drogon::Task<bool> AsterDataEngine::updateSettlementConfirmation(AsterSettlement settlement)
 {
-    bool success = false;
+    bool success;
+    if (!threadData()->isCurrentThread())
+    {
+        throw std::logic_error("请在数据引擎所属线程发起数据库操作");
+    }
+    if (!isAvailable())
+    {
+        error("数据引擎不可用");
+        co_return false;
+    }
+    ++m_pendingOperations;
     try
     {
         Json::Value rows(Json::arrayValue);
@@ -1992,24 +3132,71 @@ drogon::Task<bool> AsterDataEngine::updateSettlementConfirmation(AsterSettlement
     }
     catch (const std::exception&)
     {
-        m_eventEngine->publish(std::make_shared<AsterMessageEvent>(AsterMessageEvent::Level::Error, "数据库操作失败：updateSettlementConfirmation"));
+        success = false;
     }
-    co_await drogon::switchThreadCoro(drogon::app().getLoop());
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    try
+    {
+        co_await drogon::switchThreadCoro(drogon::app().getLoop());
+        if (!success)
+        {
+            error("数据库操作失败：updateSettlementConfirmation");
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
     co_return success;
 }
 
-void AsterDataEngine::dispatchEvent(const AsterEvent& event)
+void AsterDataEngine::refreshState()
 {
-    const std::type_index type(typeid(event));
-    if (type == std::type_index(typeid(AsterStartEvent)))
+    const bool available = m_database && m_database->hasAvailableConnections();
+    setState(available ? Aster::EngineState::Available : Aster::EngineState::Unavailable);
+}
+
+void AsterDataEngine::systemStartEvent(AsterSystemStartEvent*)
+{
+    m_database = drogon::app().getDbClient();
+    m_stateTimerId = startTimer(std::chrono::seconds(1));
+    if (m_stateTimerId == trantor::InvalidTimerId)
     {
-        onAsterStarted(static_cast<const AsterStartEvent&>(event));
+        setState(Aster::EngineState::Unavailable);
+        error("无法启动数据引擎状态刷新定时器");
         return;
     }
-    if (type == std::type_index(typeid(AsterStopEvent)))
+    refreshState();
+}
+
+void AsterDataEngine::systemStopEvent(AsterSystemStopEvent*)
+{
+    if (m_stateTimerId != trantor::InvalidTimerId)
     {
-        onAsterStopped(static_cast<const AsterStopEvent&>(event));
+        killTimer(m_stateTimerId);
+        m_stateTimerId = trantor::InvalidTimerId;
+    }
+    if (m_pendingOperations.load() == 0)
+    {
+        setState(Aster::EngineState::Stopped);
+    }
+}
+
+void AsterDataEngine::timerEvent(AsterTimerEvent* event)
+{
+    if (m_stateTimerId != trantor::InvalidTimerId && event->timerId() == m_stateTimerId)
+    {
+        refreshState();
         return;
     }
-    throw std::logic_error("数据引擎收到未登记的系统通知");
+    AsterEngine::timerEvent(event);
 }

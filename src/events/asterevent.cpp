@@ -1,21 +1,45 @@
-#include <atomic>
-
 #include "asterevent.h"
 
-AsterEvent::AsterEvent()
-    : m_id(0),
+AsterEvent::AsterEvent(Aster::EventType type)
+    : m_type(type),
+      m_accepted(true),
       m_createdAt(AsterDateTime::currentDateTime())
 {
-    static std::atomic<std::uint64_t> sequence(0);
-    m_id = sequence.fetch_add(1, std::memory_order_relaxed) + 1;
 }
 
-std::uint64_t AsterEvent::id() const
+AsterEvent::~AsterEvent() = default;
+
+Aster::EventType AsterEvent::type() const noexcept
 {
-    return m_id;
+    return m_type;
 }
 
-AsterDateTime AsterEvent::createdAt() const
+bool AsterEvent::isAccepted() const noexcept
+{
+    return m_accepted;
+}
+
+void AsterEvent::accept() noexcept
+{
+    setAccepted(true);
+}
+
+void AsterEvent::ignore() noexcept
+{
+    setAccepted(false);
+}
+
+const AsterDateTime& AsterEvent::createdAt() const noexcept
 {
     return m_createdAt;
+}
+
+void AsterEvent::setAccepted(bool accepted) noexcept
+{
+    m_accepted = accepted;
+}
+
+AsterEvent* AsterEvent::clone() const
+{
+    return new AsterEvent(*this);
 }

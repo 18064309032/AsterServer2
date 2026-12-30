@@ -1,5 +1,5 @@
 aster_register_sources(
-    asterstartevent.h asterstartevent.cpp
-    asterstopevent.h asterstopevent.cpp
-    astermessageevent.h astermessageevent.cpp
+    astersystemstartevent.h astersystemstartevent.cpp
+    astersystemstopevent.h astersystemstopevent.cpp
+    astersystemmessageevent.h astersystemmessageevent.cpp
 )

@@ -1,57 +1,70 @@
+#include <algorithm>
 #include <cstdlib>
-#include <filesystem>
+#include <functional>
 #include <stdexcept>
-#include <string>
-#include <system_error>
 #include <utility>
 
 #include <drogon/HttpAppFramework.h>
-#include <drogon/utils/Utilities.h>
 #include <trantor/net/EventLoop.h>
-#include <trantor/utils/Logger.h>
-#include <windows.h>
+
+#include "asterobject.h"
+#include "asterthreaddata.h"
+#include "astertimerevent.h"
+#include "astertypedef.h"
 
 #include "astereventengine.h"
 
-AsterEventEngine::AsterEventEngine(int argc, char** argv)
-    : m_argc(argc),
-      m_exitCode(EXIT_SUCCESS),
-      m_argv(argv, argv + argc),
+AsterEventEngine::AsterEventEngine()
+    : m_exitCode(EXIT_SUCCESS),
+      m_threadData(AsterThreadData::current()),
       m_loop(drogon::app().getLoop()),
       m_state(AsterEventEngine::State::Created)
 {
-    std::wstring executable(32768, L'\0');
-    const DWORD length = GetModuleFileNameW(nullptr, executable.data(), static_cast<DWORD>(executable.size()));
-    if (length == 0 || length == executable.size())
+    if (m_threadData->eventEngine())
     {
-        throw std::system_error(static_cast<int>(GetLastError()), std::system_category(), "无法获取可执行文件路径");
+        throw std::logic_error("当前线程已关联事件引擎");
     }
-    executable.resize(length);
-    const std::filesystem::path configFile = std::filesystem::path(executable).parent_path() / L"config/asterserver.json";
-    drogon::app().loadConfigFile(drogon::utils::fromWidePath(configFile.native()));
+    m_threadData->setEventEngine(this);
 }
 
-AsterEventEngine::~AsterEventEngine() = default;
-
-const Json::Value& AsterEventEngine::config() const
+AsterEventEngine::~AsterEventEngine()
 {
-    return drogon::app().getCustomConfig();
+    while (!m_timers.empty())
+    {
+        const std::uint64_t timerId = *m_timers.back().second;
+        m_timers.pop_back();
+        m_loop->invalidateTimer(timerId);
+    }
+    if (m_threadData->eventEngine() == this)
+    {
+        m_threadData->setEventEngine(nullptr);
+    }
 }
 
 int AsterEventEngine::exec()
 {
-    checkThread();
+    if (!m_threadData->isCurrentThread())
+    {
+        throw std::logic_error("请在事件引擎所属线程启动事件循环");
+    }
     if (m_state.load() != AsterEventEngine::State::Created)
     {
         return EXIT_FAILURE;
     }
 
     m_state = AsterEventEngine::State::Starting;
-    drogon::app().registerBeginningAdvice(std::bind_front(&AsterEventEngine::start, this));
+    // 仅允许 Starting 转为 Running，保留启动期间已收到的退出请求。
+    using Transition = bool (std::atomic<State>::*)(State&, State, std::memory_order) noexcept;
+    drogon::app().registerBeginningAdvice(std::bind_front(
+        static_cast<Transition>(&std::atomic<State>::compare_exchange_strong),
+        &m_state, State::Starting, State::Running, std::memory_order_seq_cst));
     drogon::app().setTermSignalHandler(std::bind_front(&AsterEventEngine::quit, this));
     drogon::app().setIntSignalHandler(std::bind_front(&AsterEventEngine::quit, this));
     drogon::app().run();
-    m_state = AsterEventEngine::State::Stopped;
+    {
+        std::lock_guard<std::mutex> lock(m_exitMutex);
+        m_state = AsterEventEngine::State::Stopped;
+    }
     // 框架的信号处理器比引擎存活更久，解除对当前实例的借用。
     const std::function<void()> quitLoop = std::bind_front(&drogon::HttpAppFramework::quit, &drogon::app());
     drogon::app().setTermSignalHandler(quitLoop);
@@ -66,7 +79,15 @@ void AsterEventEngine::quit()
 
 void AsterEventEngine::exit(int code)
 {
-    post(std::bind_front(&AsterEventEngine::shutdown, this, code));
+    std::lock_guard<std::mutex> lock(m_exitMutex);
+    const State current = state();
+    if (current != State::Starting && current != State::Running)
+    {
+        return;
+    }
+    m_loop->queueInLoop(std::bind_front(&drogon::HttpAppFramework::quit, &drogon::app()));
+    m_exitCode = code;
+    m_state = State::Stopping;
 }
 
 bool AsterEventEngine::isRunning() const noexcept
@@ -80,139 +101,235 @@ AsterEventEngine::State AsterEventEngine::state() const noexcept
     return m_state.load();
 }
 
-bool AsterEventEngine::subscribe(std::type_index type, std::function<void(const AsterEvent&)> callback)
+bool AsterEventEngine::sendEvent(AsterObject* receiver, AsterEvent* event)
 {
-    checkThread();
-    if (!callback)
+    if (!receiver || !event)
+    {
+        throw std::invalid_argument("同步发送需要有效的接收对象和事件");
+    }
+    if (!m_threadData->isCurrentThread() || receiver->threadData() != m_threadData)
+    {
+        throw std::logic_error("同步发送要求调用方、接收对象和事件引擎属于同一线程");
+    }
+    if (receiver->eventEngine() != this)
+    {
+        throw std::logic_error("接收对象未关联当前事件引擎");
+    }
+    return notify(receiver, event);
+}
+
+void AsterEventEngine::addBroadcastReceiver(AsterObject* receiver)
+{
+    if (!receiver)
+    {
+        throw std::invalid_argument("广播接收对象不能为空");
+    }
+    if (!m_threadData->isCurrentThread() || receiver->threadData() != m_threadData || receiver->eventEngine() != this)
+    {
+        throw std::logic_error("广播接收对象和调用方必须属于当前事件引擎所在的线程");
+    }
+    if (std::ranges::find(m_broadcastReceivers, receiver) == m_broadcastReceivers.end())
+    {
+        m_broadcastReceivers.push_back(receiver);
+    }
+}
+
+void AsterEventEngine::removeBroadcastReceiver(AsterObject* receiver)
+{
+    if (!m_threadData->isCurrentThread())
+    {
+        throw std::logic_error("请在事件引擎所属线程移除广播接收对象");
+    }
+    std::erase(m_broadcastReceivers, receiver);
+}
+
+void AsterEventEngine::broadcastEvent(AsterEvent* event)
+{
+    if (!m_threadData->isCurrentThread())
+    {
+        throw std::logic_error("请在事件引擎所属线程广播事件");
+    }
+    if (!event)
+    {
+        throw std::invalid_argument("广播事件不能为空");
+    }
+    switch (event->type())
+    {
+    case Aster::EventType::None:
+    case Aster::EventType::Timer:
+    case Aster::EventType::ChildAdded:
+    case Aster::EventType::ChildRemoved:
+    case Aster::EventType::DeferredDelete:
+        throw std::invalid_argument("该事件类型不支持全局广播");
+    default:
+        break;
+    }
+
+    const std::vector<AsterObject*> receivers = m_broadcastReceivers;
+    for (AsterObject* receiver : receivers)
+    {
+        if (std::ranges::find(m_broadcastReceivers, receiver) == m_broadcastReceivers.end())
+        {
+            continue;
+        }
+        const std::unique_ptr<AsterEvent> copy(event->clone());
+        sendEvent(receiver, copy.get());
+    }
+}
+
+bool AsterEventEngine::postEvent(AsterObject* receiver, std::unique_ptr<AsterEvent> event)
+{
+    if (!receiver || !event)
+    {
+        throw std::invalid_argument("异步投递需要有效的接收对象和事件");
+    }
+    if (receiver->threadData() != m_threadData || receiver->eventEngine() != this)
+    {
+        throw std::logic_error("接收对象不属于当前事件引擎");
+    }
+    std::lock_guard<std::mutex> lock(m_postedEventsMutex);
+    if (state() != AsterEventEngine::State::Running)
     {
         return false;
     }
-    m_callbacks[type].push_back(std::move(callback));
-    return true;
-}
-
-bool AsterEventEngine::unsubscribe(std::type_index type)
-{
-    checkThread();
-    return m_callbacks.erase(type) != 0;
-}
-
-bool AsterEventEngine::request(std::shared_ptr<const AsterEvent> event)
-{
-    if (!event || m_state.load() != AsterEventEngine::State::Running)
+    m_postedEvents.emplace_back(receiver, std::move(event));
+    if (m_postedEvents.size() == 1)
     {
-        return false;
+        m_loop->queueInLoop(std::bind_front(&AsterEventEngine::sendPostedEvents, this));
     }
-    m_loop->queueInLoop(std::bind_front(&AsterEventEngine::deliverRequest, this, std::move(event)));
     return true;
 }
 
-bool AsterEventEngine::publish(std::shared_ptr<const AsterEvent> event)
+void AsterEventEngine::sendPostedEvents()
 {
-    const AsterEventEngine::State current = m_state.load();
-    if (!event || (current != AsterEventEngine::State::Running && current != AsterEventEngine::State::Stopping))
+    if (!m_threadData->isCurrentThread())
     {
-        return false;
+        throw std::logic_error("请在事件引擎所属线程派发已投递事件");
     }
-    m_loop->queueInLoop(std::bind_front(&AsterEventEngine::deliverFact, this, std::move(event)));
-    return true;
-}
-
-bool AsterEventEngine::post(std::function<void()> callback)
-{
-    if (!callback || m_state.load() != AsterEventEngine::State::Running)
     {
-        return false;
+        std::lock_guard<std::mutex> lock(m_postedEventsMutex);
+        m_dispatchingEvents.splice(m_dispatchingEvents.end(), m_postedEvents);
     }
-    m_loop->queueInLoop(std::move(callback));
-    return true;
+    while (!m_dispatchingEvents.empty())
+    {
+        // 回调可能销毁接收对象，先移出当前事件，避免清理时提前释放。
+        const std::pair<AsterObject*, std::unique_ptr<AsterEvent>> entry = std::move(m_dispatchingEvents.front());
+        m_dispatchingEvents.pop_front();
+        sendEvent(entry.first, entry.second.get());
+    }
 }
 
-std::uint64_t AsterEventEngine::runAt(const AsterDateTime& time, std::function<void()> callback)
+void AsterEventEngine::removePostedEvents(AsterObject* receiver)
 {
-    if (!callback)
+    if (!receiver)
+    {
+        throw std::invalid_argument("移除待派发事件需要有效的接收对象");
+    }
+    if (!m_threadData->isCurrentThread())
+    {
+        throw std::logic_error("请在事件引擎所属线程移除待派发事件");
+    }
+
+    // 先摘下匹配的节点，解锁后再销毁事件。
+    decltype(m_postedEvents) removed;
+    std::lock_guard<std::mutex> lock(m_postedEventsMutex);
+    for (decltype(m_postedEvents)* events : {&m_postedEvents, &m_dispatchingEvents})
+    {
+        decltype(m_postedEvents)::iterator it = events->begin();
+        while (it != events->end())
+        {
+            if (it->first == receiver)
+            {
+                removed.splice(removed.end(), *events, it++);
+            }
+            else
+            {
+                ++it;
+            }
+        }
+    }
+}
+
+std::uint64_t AsterEventEngine::registerTimer(std::chrono::milliseconds interval, AsterObject* receiver)
+{
+    if (!receiver)
+    {
+        throw std::invalid_argument("定时器接收对象不能为空");
+    }
+    if (!m_threadData->isCurrentThread() || receiver->threadData() != m_threadData || receiver->eventEngine() != this)
+    {
+        throw std::logic_error("定时器接收对象和调用方必须属于当前事件引擎所在的线程");
+    }
+    if (interval.count() <= 0)
     {
         return trantor::InvalidTimerId;
     }
-    return m_loop->runAt(trantor::Date(time.microsecondsSinceEpoch()), std::move(callback));
-}
 
-std::uint64_t AsterEventEngine::runAfter(std::chrono::milliseconds interval, std::function<void()> callback)
-{
-    if (!callback || interval.count() < 0)
+    m_timers.reserve(m_timers.size() + 1);
+    const std::shared_ptr<std::uint64_t> timerId = std::make_shared<std::uint64_t>();
+    const std::weak_ptr<std::uint64_t> weakId(timerId);
+    *timerId = m_loop->runEvery(interval, std::bind_front(&AsterEventEngine::dispatchTimerEvent, receiver, weakId));
+    if (*timerId != trantor::InvalidTimerId)
     {
-        return trantor::InvalidTimerId;
+        m_timers.emplace_back(receiver, timerId);
     }
-    return m_loop->runAfter(interval, std::move(callback));
+    return *timerId;
 }
 
-std::uint64_t AsterEventEngine::runEvery(std::chrono::milliseconds interval, std::function<void()> callback)
+void AsterEventEngine::unregisterTimer(std::uint64_t timerId, AsterObject* receiver)
 {
-    if (!callback || interval.count() <= 0)
+    if (!m_threadData->isCurrentThread())
     {
-        return trantor::InvalidTimerId;
+        throw std::logic_error("请在事件引擎所属线程注销定时器");
     }
-    return m_loop->runEvery(interval, std::move(callback));
-}
-
-void AsterEventEngine::cancelTimer(std::uint64_t id)
-{
-    m_loop->invalidateTimer(id);
-}
-
-void AsterEventEngine::start()
-{
-    m_state = AsterEventEngine::State::Running;
-    // 当前尚未配置数据库客户端，后续由启动流程提供实际对象。
-    publish(std::make_shared<AsterStartEvent>(nullptr));
-}
-
-void AsterEventEngine::checkThread() const
-{
-    if (!m_loop->isInLoopThread())
+    for (decltype(m_timers)::iterator it = m_timers.begin(); it != m_timers.end(); ++it)
     {
-        throw std::logic_error("请在主线程启动事件循环或修改事件订阅");
+        if (*it->second == timerId && (!receiver || it->first == receiver))
+        {
+            m_timers.erase(it);
+            m_loop->invalidateTimer(timerId);
+            return;
+        }
     }
 }
 
-void AsterEventEngine::shutdown(int code)
+void AsterEventEngine::unregisterTimers(AsterObject* receiver)
 {
-    if (m_state.load() != AsterEventEngine::State::Running)
+    if (!m_threadData->isCurrentThread())
     {
-        return;
+        throw std::logic_error("请在事件引擎所属线程注销定时器");
     }
-
-    m_state = AsterEventEngine::State::Stopping;
-    m_exitCode = code;
-    const AsterStopEvent::Reason reason = code == EXIT_SUCCESS ? AsterStopEvent::Reason::Requested
-                                                              : AsterStopEvent::Reason::Failure;
-    deliverFact(std::make_shared<AsterStopEvent>(reason));
-    // 最终停止通知只执行同步清理。
-    m_loop->queueInLoop(std::bind_front(&drogon::HttpAppFramework::quit, &drogon::app()));
+    for (decltype(m_timers)::iterator it = m_timers.begin(); it != m_timers.end();)
+    {
+        if (it->first != receiver)
+        {
+            ++it;
+            continue;
+        }
+        const std::uint64_t timerId = *it->second;
+        it = m_timers.erase(it);
+        m_loop->invalidateTimer(timerId);
+    }
 }
 
-void AsterEventEngine::deliverRequest(const std::shared_ptr<const AsterEvent>& event)
+void AsterEventEngine::dispatchTimerEvent(AsterObject* receiver, std::weak_ptr<std::uint64_t> timerId)
 {
-    const decltype(m_callbacks)::const_iterator it = m_callbacks.find(typeid(*event));
-    if (it == m_callbacks.end() || it->second.size() != 1)
-    {
-        LOG_ERROR << "请求必须恰好有一个处理者，事件类型：" << typeid(*event).name() << "，事件编号：" << event->id();
-        return;
-    }
-    const std::function<void(const AsterEvent&)> callback = it->second.front();
-    callback(*event);
-}
-
-void AsterEventEngine::deliverFact(const std::shared_ptr<const AsterEvent>& event)
-{
-    const decltype(m_callbacks)::const_iterator it = m_callbacks.find(typeid(*event));
-    if (it == m_callbacks.end())
+    // 取消调度后，主循环可能仍持有本轮已到期的回调。
+    std::shared_ptr<std::uint64_t> id = timerId.lock();
+    if (!id)
     {
         return;
     }
-    const std::vector<std::function<void(const AsterEvent&)>> callbacks = it->second;
-    for (const std::function<void(const AsterEvent&)>& callback : callbacks)
+    AsterTimerEvent event(*id);
+    id.reset();
+    receiver->eventEngine()->sendEvent(receiver, &event);
+}
+
+bool AsterEventEngine::notify(AsterObject* receiver, AsterEvent* event)
+{
+    if (receiver->filterEvent(event))
     {
-        callback(*event);
+        return true;
     }
+    return receiver->event(event);
 }

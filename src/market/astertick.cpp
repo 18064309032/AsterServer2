@@ -32,6 +32,12 @@ AsterTick::AsterTick(const std::string& exchangeCode, const std::string& instrum
 {
 }
 
+void AsterTick::setInstrument(const std::string& exchangeCode, const std::string& instrumentCode)
+{
+    m_exchangeCode = exchangeCode;
+    m_instrumentCode = instrumentCode;
+}
+
 const std::string& AsterTick::exchangeCode() const noexcept
 {
     return m_exchangeCode;
