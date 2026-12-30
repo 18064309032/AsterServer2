@@ -56,7 +56,7 @@ void AsterApplication::onSystemStart()
     {
         return;
     }
-    AsterSystemStartEvent start(nullptr, m_config);
+    AsterSystemStartEvent start(m_config);
     m_eventEngine->broadcastEvent(&start);
 }
 
