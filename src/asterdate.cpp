@@ -4,6 +4,11 @@
 
 #include "asterdate.h"
 
+AsterDate::AsterDate()
+    : m_date(std::chrono::year(0), std::chrono::month(0), std::chrono::day(0))
+{
+}
+
 AsterDate::AsterDate(int year, int month, int day)
     : m_date(std::chrono::year(year), std::chrono::month(static_cast<unsigned>(month)), std::chrono::day(static_cast<unsigned>(day)))
 {
@@ -11,6 +16,11 @@ AsterDate::AsterDate(int year, int month, int day)
     {
         throw std::invalid_argument("日期无效");
     }
+}
+
+bool AsterDate::isValid() const noexcept
+{
+    return m_date.ok();
 }
 
 int AsterDate::year() const
@@ -30,6 +40,10 @@ int AsterDate::day() const
 
 int AsterDate::dayOfWeek() const
 {
+    if (!isValid())
+    {
+        throw std::invalid_argument("日期为空");
+    }
     return std::chrono::weekday(std::chrono::sys_days(m_date)).iso_encoding();
 }
 
@@ -40,6 +54,10 @@ int AsterDate::dayOfYear() const
 
 int AsterDate::daysInMonth() const
 {
+    if (!isValid())
+    {
+        throw std::invalid_argument("日期为空");
+    }
     return static_cast<unsigned>((m_date.year() / m_date.month() / std::chrono::last).day());
 }
 
@@ -50,6 +68,10 @@ int AsterDate::daysInYear() const
 
 bool AsterDate::isLeapYear() const
 {
+    if (!isValid())
+    {
+        throw std::invalid_argument("日期为空");
+    }
     return m_date.year().is_leap();
 }
 
@@ -65,6 +87,10 @@ AsterDate AsterDate::addDays(int count) const
 
 AsterDate AsterDate::addMonths(int count) const
 {
+    if (!isValid())
+    {
+        throw std::invalid_argument("日期为空");
+    }
     const int index = (year() - 1) * 12 + month() - 1;
     if (count < -index || count >= 9999 * 12 - index)
     {
@@ -77,6 +103,10 @@ AsterDate AsterDate::addMonths(int count) const
 
 AsterDate AsterDate::addYears(int count) const
 {
+    if (!isValid())
+    {
+        throw std::invalid_argument("日期为空");
+    }
     if (count < 1 - year() || count > 9999 - year())
     {
         throw std::out_of_range("年份偏移越界");
@@ -86,11 +116,19 @@ AsterDate AsterDate::addYears(int count) const
 
 int AsterDate::daysTo(const AsterDate& other) const
 {
+    if (!isValid() || !other.isValid())
+    {
+        throw std::invalid_argument("日期为空");
+    }
     return static_cast<int>((std::chrono::sys_days(other.m_date) - std::chrono::sys_days(m_date)).count());
 }
 
 std::string AsterDate::toString(bool compact) const
 {
+    if (!isValid())
+    {
+        return std::string();
+    }
     return compact ? std::format("{:04}{:02}{:02}", year(), month(), day()) : std::format("{:04}-{:02}-{:02}", year(), month(), day());
 }
 

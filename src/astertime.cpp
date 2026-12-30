@@ -3,6 +3,11 @@
 
 #include "astertime.h"
 
+AsterTime::AsterTime()
+    : m_time(-1)
+{
+}
+
 AsterTime::AsterTime(int hour, int minute, int second, int microsecond)
     : m_time(0)
 {
@@ -14,18 +19,35 @@ AsterTime::AsterTime(int hour, int minute, int second, int microsecond)
              std::chrono::seconds(second) + std::chrono::microseconds(microsecond);
 }
 
+bool AsterTime::isValid() const noexcept
+{
+    return m_time >= std::chrono::microseconds::zero() && m_time < std::chrono::days(1);
+}
+
 int AsterTime::hour() const
 {
+    if (!isValid())
+    {
+        throw std::invalid_argument("未设置时刻，无法读取小时");
+    }
     return static_cast<int>(std::chrono::hh_mm_ss<std::chrono::microseconds>(m_time).hours().count());
 }
 
 int AsterTime::minute() const
 {
+    if (!isValid())
+    {
+        throw std::invalid_argument("未设置时刻，无法读取分钟");
+    }
     return static_cast<int>(std::chrono::hh_mm_ss<std::chrono::microseconds>(m_time).minutes().count());
 }
 
 int AsterTime::second() const
 {
+    if (!isValid())
+    {
+        throw std::invalid_argument("未设置时刻，无法读取秒");
+    }
     return static_cast<int>(std::chrono::hh_mm_ss<std::chrono::microseconds>(m_time).seconds().count());
 }
 
@@ -36,11 +58,19 @@ int AsterTime::millisecond() const
 
 int AsterTime::microsecond() const
 {
+    if (!isValid())
+    {
+        throw std::invalid_argument("未设置时刻，无法读取微秒");
+    }
     return static_cast<int>(std::chrono::hh_mm_ss<std::chrono::microseconds>(m_time).subseconds().count());
 }
 
 AsterTime AsterTime::addDuration(std::chrono::microseconds offset) const
 {
+    if (!isValid())
+    {
+        throw std::invalid_argument("未设置时刻，无法计算时间偏移");
+    }
     if (offset < -m_time || offset >= std::chrono::days(1) - m_time)
     {
         throw std::out_of_range("日内时刻偏移跨日");
@@ -50,21 +80,37 @@ AsterTime AsterTime::addDuration(std::chrono::microseconds offset) const
 
 std::chrono::microseconds AsterTime::durationTo(const AsterTime& other) const
 {
+    if (!isValid() || !other.isValid())
+    {
+        throw std::invalid_argument("时刻差计算要求两个时刻均已设置");
+    }
     return other.m_time - m_time;
 }
 
 std::string AsterTime::toString() const
 {
+    if (!isValid())
+    {
+        return std::string();
+    }
     return std::format("{:02}:{:02}:{:02}.{:06}", hour(), minute(), second(), microsecond());
 }
 
 std::int64_t AsterTime::millisecondsSinceStartOfDay() const
 {
+    if (!isValid())
+    {
+        throw std::invalid_argument("未设置时刻，无法读取日内毫秒数");
+    }
     return std::chrono::duration_cast<std::chrono::milliseconds>(m_time).count();
 }
 
 std::int64_t AsterTime::microsecondsSinceStartOfDay() const
 {
+    if (!isValid())
+    {
+        throw std::invalid_argument("未设置时刻，无法读取日内微秒数");
+    }
     return m_time.count();
 }
 

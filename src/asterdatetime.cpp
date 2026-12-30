@@ -2,6 +2,11 @@
 
 #include "asterdatetime.h"
 
+AsterDateTime::AsterDateTime()
+    : m_timePoint(std::chrono::sys_time<std::chrono::microseconds>::min())
+{
+}
+
 AsterDateTime::AsterDateTime(std::chrono::sys_time<std::chrono::microseconds> point)
     : m_timePoint(point)
 {
@@ -12,20 +17,37 @@ AsterDateTime::AsterDateTime(std::chrono::sys_time<std::chrono::microseconds> po
     }
 }
 
+bool AsterDateTime::isValid() const noexcept
+{
+    return m_timePoint != std::chrono::sys_time<std::chrono::microseconds>::min();
+}
+
 AsterDate AsterDateTime::date(const std::chrono::time_zone& zone) const
 {
+    if (!isValid())
+    {
+        throw std::invalid_argument("未设置时间，无法提取日期");
+    }
     const std::chrono::year_month_day value(std::chrono::floor<std::chrono::days>(zone.to_local(m_timePoint)));
     return AsterDate(static_cast<int>(value.year()), static_cast<unsigned>(value.month()), static_cast<unsigned>(value.day()));
 }
 
 AsterTime AsterDateTime::time(const std::chrono::time_zone& zone) const
 {
+    if (!isValid())
+    {
+        throw std::invalid_argument("未设置时间，无法提取时刻");
+    }
     const std::chrono::local_time<std::chrono::microseconds> value = zone.to_local(m_timePoint);
     return AsterTime::fromMicroseconds((value - std::chrono::floor<std::chrono::days>(value)).count());
 }
 
 AsterDateTime AsterDateTime::addDuration(std::chrono::microseconds offset) const
 {
+    if (!isValid())
+    {
+        throw std::invalid_argument("未设置时间，无法计算时间偏移");
+    }
     if (offset < std::chrono::sys_days(std::chrono::year(1) / 1 / 1) - m_timePoint ||
         offset >= std::chrono::sys_days(std::chrono::year(10000) / 1 / 1) - m_timePoint)
     {
@@ -36,11 +58,19 @@ AsterDateTime AsterDateTime::addDuration(std::chrono::microseconds offset) const
 
 std::chrono::microseconds AsterDateTime::durationTo(const AsterDateTime& other) const
 {
+    if (!isValid() || !other.isValid())
+    {
+        throw std::invalid_argument("时间差计算要求两个时间均已设置");
+    }
     return other.m_timePoint - m_timePoint;
 }
 
 std::string AsterDateTime::toString(const std::chrono::time_zone& zone) const
 {
+    if (!isValid())
+    {
+        return std::string();
+    }
     return date(zone).toString() + " " + time(zone).toString();
 }
 
@@ -51,16 +81,28 @@ std::chrono::sys_time<std::chrono::microseconds> AsterDateTime::toChrono() const
 
 std::int64_t AsterDateTime::secondsSinceEpoch() const
 {
+    if (!isValid())
+    {
+        throw std::invalid_argument("未设置时间，无法读取秒时间戳");
+    }
     return std::chrono::floor<std::chrono::seconds>(m_timePoint.time_since_epoch()).count();
 }
 
 std::int64_t AsterDateTime::millisecondsSinceEpoch() const
 {
+    if (!isValid())
+    {
+        throw std::invalid_argument("未设置时间，无法读取毫秒时间戳");
+    }
     return std::chrono::floor<std::chrono::milliseconds>(m_timePoint.time_since_epoch()).count();
 }
 
 std::int64_t AsterDateTime::microsecondsSinceEpoch() const
 {
+    if (!isValid())
+    {
+        throw std::invalid_argument("未设置时间，无法读取微秒时间戳");
+    }
     return std::chrono::floor<std::chrono::microseconds>(m_timePoint.time_since_epoch()).count();
 }
 

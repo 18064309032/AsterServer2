@@ -3,151 +3,125 @@
 #include <string>
 #include <vector>
 
-#include "calendar/astertradinghours.h"
+#include "asterdate.h"
+#include "asterdatetime.h"
+#include "astertradingday.h"
+#include "astertradinghours.h"
 
+/**
+ * @brief 单一交易所、单一品种的每日安排快照；缺记录表示未知，不推定休市。
+ */
 class AsterTradingCalendar
 {
 public:
     /**
-     * @brief 按完整日历快照构建，范围内未列出的日期视为休市。冲突抛出 std::invalid_argument。
+     * @brief 复制并排序记录，拒绝无效身份、日期、重复日期和非法每日区间，失败抛出 std::invalid_argument。
      *
-     * @param exchangeId 交易所标识。
-     * @param start 覆盖首日。
-     * @param end 覆盖末日。
-     * @param days 完整记录，按值持有。
+     * @param exchangeCode 非空交易所编码。
+     * @param productCode 非空品种编码。
+     * @param days 包含明确休市日的记录，允许空集合和日期缺口；入口负责节点及当地日期校验。
      */
-    AsterTradingCalendar(std::string exchangeId, AsterDate start, AsterDate end, std::vector<AsterTradingDay> days);
+    AsterTradingCalendar(const std::string& exchangeCode, const std::string& productCode, const std::vector<AsterTradingDay>& days);
 
 public:
     /**
-     * @brief 读取所属交易所。
+     * @brief 读取交易所编码。
      *
-     * @return 随日历存活的只读标识。
+     * @return 内部引用，有效期至对象被赋值或销毁。
      */
-    const std::string& exchangeId() const;
+    const std::string& exchangeCode() const noexcept;
 
     /**
-     * @brief 读取日历覆盖边界。
+     * @brief 读取品种编码。
      *
-     * @return 首日。
+     * @return 内部引用，有效期至对象被赋值或销毁。
      */
-    AsterDate startDate() const;
+    const std::string& productCode() const noexcept;
 
     /**
-     * @brief 读取日历覆盖边界。
+     * @brief 读取全部每日安排，包括明确休市日。
      *
-     * @return 末日。
+     * @return 按日期升序排列的内部集合引用，有效期至对象被赋值或销毁。
      */
-    AsterDate endDate() const;
+    const std::vector<AsterTradingDay>& days() const noexcept;
 
     /**
-     * @brief 检查完整快照的覆盖范围。
+     * @brief 查询指定日期，无效日期抛出 std::invalid_argument。
      *
-     * @param date 自然日期。
+     * @param date 安排日期。
      *
-     * @return 范围内为真。
+     * @return 内部记录引用；缺记录返回内部无效对象，均有效至日历被赋值或销毁。
      */
-    bool covers(const AsterDate& date) const;
+    const AsterTradingDay& day(const AsterDate& date) const;
 
     /**
-     * @brief 判断自然日期是否为交易日。超出覆盖范围抛出 std::out_of_range。
+     * @brief 查询明确交易日标志，缺记录抛出 std::out_of_range，无效日期抛出 std::invalid_argument。
      *
-     * @param date 自然日期。
+     * @param date 安排日期。
      *
-     * @return 交易日为真。
+     * @return 交易日为 true，明确休市日为 false。
      */
     bool isTradingDay(const AsterDate& date) const;
 
     /**
-     * @brief 查询交易日。超出覆盖范围抛出 std::out_of_range。
+     * @brief 生成指定日期连续区间，缺记录抛出 std::out_of_range，无效日期抛出 std::invalid_argument。
      *
-     * @param date 自然日期。
+     * @param date 安排日期。
      *
-     * @return 借用日历记录，已知休市为空指针。
+     * @return 按值返回每日区间，休市日为空集合。
      */
-    const AsterTradingDay* tradingDay(const AsterDate& date) const;
+    AsterTradingHours tradingHours(const AsterDate& date) const;
 
     /**
-     * @brief 按闭区间查询，逆序抛出 std::invalid_argument。超出覆盖范围抛出 std::out_of_range。
+     * @brief 查询严格早于日期的交易日，不跳过未知日期；内部缺记录抛出 std::out_of_range，无效日期抛出 std::invalid_argument。
      *
-     * @param first 起始日期。
-     * @param last 截止日期。
+     * @param date 查询起点日期。
      *
-     * @return 按升序复制的交易日记录。
+     * @return 内部记录引用；已知日期范围内无后续结果或集合为空时返回内部无效对象，均有效至日历被赋值或销毁。
      */
-    std::vector<AsterTradingDay> tradingDays(const AsterDate& first, const AsterDate& last) const;
+    const AsterTradingDay& previousTradingDay(const AsterDate& date) const;
 
     /**
-     * @brief 查询严格相邻的交易日。超出覆盖范围抛出 std::out_of_range。
+     * @brief 查询严格晚于日期的交易日，不跳过未知日期；内部缺记录抛出 std::out_of_range，无效日期抛出 std::invalid_argument。
      *
-     * @param date 自然日期。
+     * @param date 查询起点日期。
      *
-     * @return 借用日历记录，已知范围内没有时为空指针。
+     * @return 内部记录引用；已知日期范围内无后续结果或集合为空时返回内部无效对象，均有效至日历被赋值或销毁。
      */
-    const AsterTradingDay* previousTradingDay(const AsterDate& date) const;
+    const AsterTradingDay& nextTradingDay(const AsterDate& date) const;
 
     /**
-     * @brief 查询严格相邻的交易日。超出覆盖范围抛出 std::out_of_range。
+     * @brief 偏移交易日；起点无效或休市抛出 std::invalid_argument，必要记录缺失或目标超过已知范围抛出 std::out_of_range。
      *
-     * @param date 自然日期。
+     * @param date 已知交易日。
+     * @param count 有符号交易日数量，零返回起点。
      *
-     * @return 借用日历记录，已知范围内没有时为空指针。
+     * @return 内部目标记录引用，有效期至日历被赋值或销毁。
      */
-    const AsterTradingDay* nextTradingDay(const AsterDate& date) const;
+    const AsterTradingDay& addTradingDays(const AsterDate& date, int count) const;
 
     /**
-     * @brief 从有效交易日偏移，起点休市抛出 std::invalid_argument。超出覆盖范围抛出 std::out_of_range。
-     *
-     * @param date 交易日期。
-     * @param count 有符号交易日数。
-     *
-     * @return 借用日历记录，目标超出范围时为空指针。
-     */
-    const AsterTradingDay* addTradingDays(const AsterDate& date, int count) const;
-
-    /**
-     * @brief 按交易日序号作差，端点休市抛出 std::invalid_argument。超出覆盖范围抛出 std::out_of_range。
+     * @brief 计算交易日差，端点须为已知交易日；无效日期或休市端点抛出 std::invalid_argument，缺记录抛出 std::out_of_range。
      *
      * @param first 起始交易日。
      * @param last 目标交易日。
      *
-     * @return 有符号交易日数。
+     * @return 有符号交易日差，不将休市日计入。
      */
     int tradingDaysTo(const AsterDate& first, const AsterDate& last) const;
 
     /**
-     * @brief 按夜盘开始日查找严格晚于该日的归属。超出覆盖范围抛出 std::out_of_range。
+     * @brief 按连续交易实际区间匹配归属，未设置时间或多重命中抛出 std::invalid_argument。
      *
-     * @param date 夜盘开始的自然日。
+     * @param point 实际时间点。
      *
-     * @return 借用日历记录，未安排夜盘时为空指针。
+     * @return 内部命中记录或内部无效对象引用，有效期至日历被赋值或销毁；未命中不证明休市，竞价不参与匹配。
      */
-    const AsterTradingDay* tradingDayForNight(const AsterDate& date) const;
-
-    /**
-     * @brief 按实际时间区间匹配交易日，归属冲突抛出 std::invalid_argument。超出覆盖范围抛出 std::out_of_range。
-     *
-     * @param point 绝对时间。
-     * @param hours 已验证的品种交易时段。
-     * @param zone 交易所时区。
-     *
-     * @return 借用日历记录，非交易时段为空指针。
-     */
-    const AsterTradingDay* resolveTradingDay(const AsterDateTime& point, const AsterTradingHours& hours, const std::chrono::time_zone& zone) const;
+    const AsterTradingDay& resolveTradingDay(const AsterDateTime& point) const;
 
 private:
-    /**
-     * @brief 检查覆盖范围并二分查找。超出覆盖范围抛出 std::out_of_range。
-     *
-     * @param date 自然日期。
-     *
-     * @return 首个不早于给定日期的下标，未找到时为记录数。
-     */
-    std::size_t lowerIndex(const AsterDate& date) const;
-
-private:
-    std::string m_exchangeId; ///< 交易所标识。
-    AsterDate m_startDate; ///< 完整覆盖范围首日。
-    AsterDate m_endDate; ///< 完整覆盖范围末日。
-    std::vector<AsterTradingDay> m_tradingDays; ///< 升序、唯一的交易日记录。
+    std::string m_exchangeCode; ///< 所属交易所编码
+    std::string m_productCode;  ///< 自定义品种编码
+    std::vector<AsterTradingDay> m_days; ///< 按日期升序排列，包含明确休市日
+    AsterTradingDay m_invalidDay; ///< 查询无结果时返回的内部无效对象
 };

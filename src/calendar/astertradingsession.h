@@ -3,133 +3,85 @@
 #include <chrono>
 
 #include "asterdatetime.h"
-#include "calendar/astertradingday.h"
 
-enum class AsterSessionType
-{
-    Night,
-    Day
-};
-
+/**
+ * @brief 一段日盘或夜盘连续交易区间，保存实际时间，不包含集合竞价阶段。
+ */
 class AsterTradingSession
 {
 public:
-    /**
-     * @brief 日盘限当日，夜盘可延至次日，非法区间抛出 std::invalid_argument。
-     *
-     * @param type 所属时段。
-     * @param start 包含的开始时刻。
-     * @param end 不包含的结束时刻。
-     * @param startDayOffset 开始日偏移。
-     * @param endDayOffset 结束日偏移。
-     */
-    AsterTradingSession(AsterSessionType type, AsterTime start, AsterTime end, int startDayOffset = 0, int endDayOffset = 0);
+    enum class Type
+    {
+        Night,
+        Day
+    };
 
 public:
     /**
-     * @brief 读取时段配置。
+     * @brief 复制类型和实际边界，不校正输入或推算日期，通过 isValid() 判断有效性。
      *
-     * @return 时段类型。
+     * @param type 日盘或夜盘。
+     * @param start 包含的实际开始时间。
+     * @param end 不包含的实际结束时间。
      */
-    AsterSessionType type() const;
+    AsterTradingSession(AsterTradingSession::Type type, const AsterDateTime& start, const AsterDateTime& end);
+
+public:
+    /**
+     * @brief 读取区间类型。
+     *
+     * @return 保存的日盘或夜盘类型。
+     */
+    AsterTradingSession::Type type() const noexcept;
 
     /**
-     * @brief 读取时段配置。
+     * @brief 读取实际开始时间。
      *
-     * @return 开始时刻。
+     * @return 内部只读引用，有效期至对象被赋值或销毁。
      */
-    AsterTime startTime() const;
+    const AsterDateTime& startTime() const noexcept;
 
     /**
-     * @brief 读取时段配置。
+     * @brief 读取实际结束时间。
      *
-     * @return 结束时刻。
+     * @return 内部只读引用，有效期至对象被赋值或销毁。
      */
-    AsterTime endTime() const;
+    const AsterDateTime& endTime() const noexcept;
 
     /**
-     * @brief 读取时段配置。
+     * @brief 检查类型、两个时间的有效性及边界先后，不限制单段为一天以内。
      *
-     * @return 开始日偏移。
+     * @return 类型合法、两个时间已设置且开始早于结束时为 true。
      */
-    int startDayOffset() const;
+    bool isValid() const noexcept;
 
     /**
-     * @brief 读取时段配置。
+     * @brief 按左闭右开检查时间归属。
      *
-     * @return 结束日偏移。
+     * @param point 待查实际时间。
+     *
+     * @return 本区间或输入时间无效时为 false，否则返回是否位于区间。
      */
-    int endDayOffset() const;
+    bool contains(const AsterDateTime& point) const noexcept;
 
     /**
-     * @brief 检查单段是否跨日。
+     * @brief 判断两个实际区间是否重叠，相接不算重叠。
      *
-     * @return 跨日时为真。
+     * @param other 另一区间，不要求类型相同。
+     *
+     * @return 任一区间无效时为 false，否则返回是否存在交集。
      */
-    bool isOvernight() const;
+    bool overlaps(const AsterTradingSession& other) const noexcept;
 
     /**
-     * @brief 按当地钟面计算计划时长。
+     * @brief 计算实际经过时长，无效区间抛出 std::invalid_argument。
      *
-     * @return 未计入时区切换的时长。
+     * @return 结束减开始的微秒时长。
      */
     std::chrono::microseconds duration() const;
 
-    /**
-     * @brief 按交易日期或夜盘起点计算实际边界。
-     *
-     * @param day 交易日。
-     * @param zone 交易所时区。
-     *
-     * @return 未安排夜盘、时区歧义或日期越界抛出异常。
-     */
-    AsterDateTime startDateTime(const AsterTradingDay& day, const std::chrono::time_zone& zone) const;
-
-    /**
-     * @brief 按交易日期或夜盘起点计算实际边界。
-     *
-     * @param day 交易日。
-     * @param zone 交易所时区。
-     *
-     * @return 未安排夜盘、时区歧义或日期越界抛出异常。
-     */
-    AsterDateTime endDateTime(const AsterTradingDay& day, const std::chrono::time_zone& zone) const;
-
-    /**
-     * @brief 检查日历是否安排本时段。
-     *
-     * @param day 交易日。
-     *
-     * @return 日盘或已安排夜盘时为真。
-     */
-    bool isScheduled(const AsterTradingDay& day) const;
-
-    /**
-     * @brief 按左闭右开判断。
-     *
-     * @param point 待查时间。
-     * @param day 交易日。
-     * @param zone 交易所时区。
-     *
-     * @return 位于该时段时为真。
-     */
-    bool contains(const AsterDateTime& point, const AsterTradingDay& day, const std::chrono::time_zone& zone) const;
-
-    /**
-     * @brief 判断同一交易日内的实际区间重叠，相接不算重叠。
-     *
-     * @param other 另一时段。
-     * @param day 交易日。
-     * @param zone 交易所时区。
-     *
-     * @return 两个区间均有效且有交集时为真。
-     */
-    bool overlaps(const AsterTradingSession& other, const AsterTradingDay& day, const std::chrono::time_zone& zone) const;
-
 private:
-    AsterSessionType m_type; ///< 日盘或夜盘。
-    AsterTime m_startTime; ///< 当地开始时刻。
-    AsterTime m_endTime; ///< 当地结束时刻。
-    int m_startDayOffset; ///< 相对基准日的开始偏移。
-    int m_endDayOffset; ///< 相对基准日的结束偏移。
+    AsterTradingSession::Type m_type; ///< 日盘或夜盘
+    AsterDateTime m_startTime; ///< 实际开始时间，包含该边界
+    AsterDateTime m_endTime;   ///< 实际结束时间，不包含该边界
 };

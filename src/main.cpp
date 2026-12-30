@@ -1,4 +1,5 @@
-#include "engines/astereventengine.h"
+#include "asterdataengine.h"
+#include "astereventengine.h"
 
 /**
  * @brief 创建事件引擎并运行主循环。
@@ -11,6 +12,7 @@
 int main(int argc, char** argv)
 {
     AsterEventEngine eventEngine(argc, argv);
+    AsterDataEngine dataEngine(&eventEngine);
 
     return eventEngine.exec();
 }

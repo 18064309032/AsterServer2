@@ -10,6 +10,11 @@ class AsterTime
 {
 public:
     /**
+     * @brief 构造未设置时刻，以 -1 微秒表示，不占用有效零点。
+     */
+    AsterTime();
+
+    /**
      * @brief 构造时刻，越界抛出 std::invalid_argument。
      *
      * @param hour 小时。
@@ -21,42 +26,49 @@ public:
 
 public:
     /**
-     * @brief 读取日内时刻分量。
+     * @brief 检查当前对象是否为已设置的合法日内时刻。
+     *
+     * @return 零点起算微秒数在 [0, 86400000000) 内时为 true。
+     */
+    bool isValid() const noexcept;
+
+    /**
+     * @brief 读取日内时刻分量，未设置时抛出 std::invalid_argument。
      *
      * @return 小时。
      */
     int hour() const;
 
     /**
-     * @brief 读取日内时刻分量。
+     * @brief 读取日内时刻分量，未设置时抛出 std::invalid_argument。
      *
      * @return 分钟。
      */
     int minute() const;
 
     /**
-     * @brief 读取日内时刻分量。
+     * @brief 读取日内时刻分量，未设置时抛出 std::invalid_argument。
      *
      * @return 秒。
      */
     int second() const;
 
     /**
-     * @brief 读取日内时刻分量。
+     * @brief 读取日内时刻分量，未设置时抛出 std::invalid_argument。
      *
      * @return 秒内毫秒。
      */
     int millisecond() const;
 
     /**
-     * @brief 读取日内时刻分量。
+     * @brief 读取日内时刻分量，未设置时抛出 std::invalid_argument。
      *
      * @return 秒内微秒。
      */
     int microsecond() const;
 
     /**
-     * @brief 计算同日偏移。
+     * @brief 计算同日偏移，未设置时抛出 std::invalid_argument。
      *
      * @param offset 有符号时长。
      *
@@ -65,7 +77,7 @@ public:
     AsterTime addDuration(std::chrono::microseconds offset) const;
 
     /**
-     * @brief 不推断跨日，计算同日差值。
+     * @brief 不推断跨日，计算同日差值，任一时刻未设置时抛出 std::invalid_argument。
      *
      * @param other 目标时刻。
      *
@@ -76,26 +88,26 @@ public:
     /**
      * @brief 输出固定精度时间。
      *
-     * @return 包含六位小数秒的文本。
+     * @return 包含六位小数秒的文本，未设置时返回空字符串。
      */
     std::string toString() const;
 
     /**
-     * @brief 计算零点以来的完整毫秒。
+     * @brief 计算零点以来的完整毫秒，未设置时抛出 std::invalid_argument。
      *
      * @return 毫秒数。
      */
     std::int64_t millisecondsSinceStartOfDay() const;
 
     /**
-     * @brief 计算零点以来的微秒。
+     * @brief 计算零点以来的微秒，未设置时抛出 std::invalid_argument。
      *
      * @return 微秒数。
      */
     std::int64_t microsecondsSinceStartOfDay() const;
 
     /**
-     * @brief 比较值是否相同。
+     * @brief 比较值是否相同，两个未设置时刻相等。
      *
      * @param other 另一个值。
      *
@@ -104,7 +116,7 @@ public:
     bool operator==(const AsterTime& other) const = default;
 
     /**
-     * @brief 按时间先后比较。
+     * @brief 按时间先后比较，未设置时刻排在有效时刻之前。
      *
      * @param other 另一个值。
      *
@@ -126,7 +138,7 @@ public:
     static bool isValid(int hour, int minute, int second = 0, int microsecond = 0);
 
     /**
-     * @brief 从零点起算，越界抛出 std::out_of_range。
+     * @brief 从零点起算，负值（含空值标记 -1）或越界抛出 std::out_of_range。
      *
      * @param value 微秒数。
      *
@@ -135,7 +147,7 @@ public:
     static AsterTime fromMicroseconds(std::int64_t value);
 
     /**
-     * @brief 从零点起算，越界抛出 std::out_of_range。
+     * @brief 从零点起算，负值（含空值标记 -1）或越界抛出 std::out_of_range。
      *
      * @param value 毫秒数。
      *
@@ -157,10 +169,10 @@ public:
      *
      * @param text 时间文本。
      *
-     * @return 合法值，非法文本抛出 std::invalid_argument。
+     * @return 合法值，空字符串及其他非法文本抛出 std::invalid_argument。
      */
     static AsterTime fromString(std::string_view text);
 
 private:
-    std::chrono::microseconds m_time; ///< 从午夜起算，严格小于一天。
+    std::chrono::microseconds m_time; ///< 零点起算微秒数，有效范围为 [0, 86400000000)，-1 表示未设置。
 };

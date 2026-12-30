@@ -8,6 +8,9 @@
 class AsterDate
 {
 public:
+    /** @brief 构造空日期，年月日均为 0。 */
+    AsterDate();
+
     /**
      * @brief 构造公历日期，非法输入抛出 std::invalid_argument。
      *
@@ -18,64 +21,67 @@ public:
     AsterDate(int year, int month, int day);
 
 public:
+    /** @brief 检查当前日期是否有效，空日期返回假。 */
+    bool isValid() const noexcept;
+
     /**
-     * @brief 读取年月日分量。
+     * @brief 读取年月日分量，空日期返回 0。
      *
      * @return 年份。
      */
     int year() const;
 
     /**
-     * @brief 读取年月日分量。
+     * @brief 读取年月日分量，空日期返回 0。
      *
      * @return 月份。
      */
     int month() const;
 
     /**
-     * @brief 读取年月日分量。
+     * @brief 读取年月日分量，空日期返回 0。
      *
      * @return 日。
      */
     int day() const;
 
     /**
-     * @brief 按 ISO 星期编号读取。
+     * @brief 按 ISO 星期编号读取。空日期抛出 std::invalid_argument。
      *
      * @return 周一为 1，周日为 7。
      */
     int dayOfWeek() const;
 
     /**
-     * @brief 计算年内序号。
+     * @brief 计算年内序号。空日期抛出 std::invalid_argument。
      *
      * @return 从 1 起算。
      */
     int dayOfYear() const;
 
     /**
-     * @brief 获取当月天数。
+     * @brief 获取当月天数。空日期抛出 std::invalid_argument。
      *
      * @return 当月天数。
      */
     int daysInMonth() const;
 
     /**
-     * @brief 获取当年天数。
+     * @brief 获取当年天数。空日期抛出 std::invalid_argument。
      *
      * @return 当年天数。
      */
     int daysInYear() const;
 
     /**
-     * @brief 按公历判断闰年。
+     * @brief 按公历判断闰年。空日期抛出 std::invalid_argument。
      *
      * @return 闰年返回真。
      */
     bool isLeapYear() const;
 
     /**
-     * @brief 偏移自然日，越界抛出 std::out_of_range。
+     * @brief 偏移自然日，越界抛出 std::out_of_range，空日期抛出 std::invalid_argument。
      *
      * @param count 有符号天数。
      *
@@ -84,7 +90,7 @@ public:
     AsterDate addDays(int count) const;
 
     /**
-     * @brief 按月偏移，月末截断，越界抛出 std::out_of_range。
+     * @brief 按月偏移，月末截断，越界抛出 std::out_of_range，空日期抛出 std::invalid_argument。
      *
      * @param count 有符号月数。
      *
@@ -93,7 +99,7 @@ public:
     AsterDate addMonths(int count) const;
 
     /**
-     * @brief 按年偏移，闰日截断，越界抛出 std::out_of_range。
+     * @brief 按年偏移，闰日截断，越界抛出 std::out_of_range，空日期抛出 std::invalid_argument。
      *
      * @param count 有符号年数。
      *
@@ -102,7 +108,7 @@ public:
     AsterDate addYears(int count) const;
 
     /**
-     * @brief 计算自然日差。
+     * @brief 计算自然日差，任一日期为空时抛出 std::invalid_argument。
      *
      * @param other 目标日期。
      *
@@ -111,7 +117,7 @@ public:
     int daysTo(const AsterDate& other) const;
 
     /**
-     * @brief 输出公历日期。
+     * @brief 输出公历日期，空日期返回空字符串。
      *
      * @param compact 是否省略分隔符。
      *
@@ -122,7 +128,7 @@ public:
     /**
      * @brief 转换为标准库日期。
      *
-     * @return 日期副本。
+     * @return 日期副本；空日期返回年月日均为 0 的无效标准库日期。
      */
     std::chrono::year_month_day toChrono() const;
 
@@ -136,7 +142,7 @@ public:
     bool operator==(const AsterDate& other) const = default;
 
     /**
-     * @brief 按时间先后比较。
+     * @brief 按时间先后比较，空日期排在有效日期之前。
      *
      * @param other 另一个值。
      *
@@ -175,5 +181,5 @@ public:
     static AsterDate currentDate(const std::chrono::time_zone& zone);
 
 private:
-    std::chrono::year_month_day m_date; ///< 已验证的公历日期。
+    std::chrono::year_month_day m_date; ///< 已验证的公历日期，或年月日均为 0 的空日期。
 };

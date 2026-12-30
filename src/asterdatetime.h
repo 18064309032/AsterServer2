@@ -13,6 +13,11 @@ class AsterDateTime
 {
 public:
     /**
+     * @brief 构造未设置时间，以标准库微秒时间点最小值表示。
+     */
+    AsterDateTime();
+
+    /**
      * @brief 构造绝对时间，UTC 年份超出 1 至 9999 抛出 std::out_of_range。
      *
      * @param point 微秒时间点。
@@ -21,7 +26,14 @@ public:
 
 public:
     /**
-     * @brief 转换为自然日期，超出日期范围抛出 std::invalid_argument。
+     * @brief 判断是否已设置合法时间。
+     *
+     * @return 未设置时为 false，否则为 true。
+     */
+    bool isValid() const noexcept;
+
+    /**
+     * @brief 转换为自然日期，未设置或超出日期范围抛出 std::invalid_argument。
      *
      * @param zone 目标时区。
      *
@@ -30,7 +42,7 @@ public:
     AsterDate date(const std::chrono::time_zone& zone) const;
 
     /**
-     * @brief 提取当地时刻。
+     * @brief 提取当地时刻，未设置时抛出 std::invalid_argument。
      *
      * @param zone 目标时区。
      *
@@ -39,7 +51,7 @@ public:
     AsterTime time(const std::chrono::time_zone& zone) const;
 
     /**
-     * @brief 按实际经过时间偏移，越界抛出 std::out_of_range。
+     * @brief 按实际经过时间偏移，未设置时抛出 std::invalid_argument，越界抛出 std::out_of_range。
      *
      * @param offset 有符号时长。
      *
@@ -48,7 +60,7 @@ public:
     AsterDateTime addDuration(std::chrono::microseconds offset) const;
 
     /**
-     * @brief 计算绝对时间差。
+     * @brief 计算绝对时间差，任一时间未设置时抛出 std::invalid_argument。
      *
      * @param other 目标。
      *
@@ -61,40 +73,40 @@ public:
      *
      * @param zone 指定时区。
      *
-     * @return 带微秒的日期时间。
+     * @return 带微秒的日期时间，未设置时返回空字符串。
      */
     std::string toString(const std::chrono::time_zone& zone) const;
 
     /**
      * @brief 获取标准库时间点。
      *
-     * @return 时间点副本。
+     * @return 时间点副本，未设置时为标准库微秒时间点最小值，调用方须检查有效性。
      */
     std::chrono::sys_time<std::chrono::microseconds> toChrono() const;
 
     /**
-     * @brief 按指定单位向下取整。
+     * @brief 按指定单位向下取整，未设置时抛出 std::invalid_argument。
      *
      * @return 相对于 Unix 纪元的计数。
      */
     std::int64_t secondsSinceEpoch() const;
 
     /**
-     * @brief 按指定单位向下取整。
+     * @brief 按指定单位向下取整，未设置时抛出 std::invalid_argument。
      *
      * @return 相对于 Unix 纪元的计数。
      */
     std::int64_t millisecondsSinceEpoch() const;
 
     /**
-     * @brief 按指定单位向下取整。
+     * @brief 按指定单位向下取整，未设置时抛出 std::invalid_argument。
      *
      * @return 相对于 Unix 纪元的计数。
      */
     std::int64_t microsecondsSinceEpoch() const;
 
     /**
-     * @brief 比较值是否相同。
+     * @brief 比较值是否相同，两个未设置时间相等。
      *
      * @param other 另一个值。
      *
@@ -103,7 +115,7 @@ public:
     bool operator==(const AsterDateTime& other) const = default;
 
     /**
-     * @brief 按时间先后比较。
+     * @brief 按时间先后比较，未设置时间排在有效时间之前。
      *
      * @param other 另一个值。
      *
@@ -168,5 +180,5 @@ public:
     static AsterDateTime fromMicrosecondsSinceEpoch(std::int64_t value);
 
 private:
-    std::chrono::sys_time<std::chrono::microseconds> m_timePoint; ///< 统一按系统时间保存，不保留时区。
+    std::chrono::sys_time<std::chrono::microseconds> m_timePoint; ///< 统一按系统时间保存，不保留时区；最小值表示未设置。
 };

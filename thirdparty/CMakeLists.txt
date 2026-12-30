@@ -48,3 +48,12 @@ add_custom_target(AsterRuntime
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${runtime_files} "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
     VERBATIM)
+
+# 当前只编译 SPI 空回调，不调用 CTP API，因此仅导入头文件。
+foreach(header IN ITEMS ThostFtdcMdApi.h ThostFtdcTraderApi.h
+                        ThostFtdcUserApiStruct.h ThostFtdcUserApiDataType.h)
+    aster_check_dependency("${CMAKE_CURRENT_SOURCE_DIR}/ctp/${header}")
+endforeach()
+add_library(AsterDependency::ctpHeaders INTERFACE IMPORTED GLOBAL)
+set_target_properties(AsterDependency::ctpHeaders PROPERTIES
+    INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/ctp")

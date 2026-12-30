@@ -3,4 +3,5 @@ aster_register_sources(
     astertradingsession.h astertradingsession.cpp
     astertradinghours.h astertradinghours.cpp
     astertradingcalendar.h astertradingcalendar.cpp
+    astertradingdayquery.h astertradingdayquery.cpp
 )

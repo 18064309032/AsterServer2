@@ -1,64 +1,152 @@
 #include <algorithm>
-#include <ranges>
+#include <functional>
 #include <stdexcept>
-#include <tuple>
-#include <utility>
 
 #include "astertradinghours.h"
 
-AsterTradingHours::AsterTradingHours(std::vector<AsterTradingSession> sessions)
-    : m_sessions(std::move(sessions))
+AsterTradingHours::AsterTradingHours(const AsterTradingDay& day)
+    : m_exchangeCode(day.exchangeCode()),
+      m_productCode(day.productCode()),
+      m_calendarDate(day.calendarDate()),
+      m_tradingDay(day.isTradingDay()),
+      m_sessions()
 {
+    if (!m_tradingDay)
+    {
+        if (day.nightAuctionStart().isValid() || day.nightAuctionMatch().isValid() ||
+            day.nightOpen().isValid() || day.nightClose().isValid() ||
+            day.dayAuctionStart().isValid() || day.dayAuctionMatch().isValid() ||
+            day.morningOpen().isValid() || day.morningBreakStart().isValid() ||
+            day.morningBreakEnd().isValid() || day.lunchStart().isValid() ||
+            day.afternoonOpen().isValid() || day.dayClose().isValid())
+        {
+            throw std::invalid_argument("休市日不能包含交易时间节点");
+        }
+        return;
+    }
+
+    if (day.nightOpen().isValid() != day.nightClose().isValid())
+    {
+        throw std::invalid_argument("夜盘开闭时间必须成对设置");
+    }
+    if (day.nightOpen().isValid())
+    {
+        m_sessions.emplace_back(AsterTradingSession::Type::Night, day.nightOpen(), day.nightClose());
+    }
+
+    if (day.morningOpen().isValid() != day.dayClose().isValid())
+    {
+        throw std::invalid_argument("日盘开闭时间必须成对设置");
+    }
+    if (day.morningBreakStart().isValid() != day.morningBreakEnd().isValid())
+    {
+        throw std::invalid_argument("上午小节休息时间必须成对设置");
+    }
+    if (day.lunchStart().isValid() != day.afternoonOpen().isValid())
+    {
+        throw std::invalid_argument("午间休市时间必须成对设置");
+    }
+    if (!day.morningOpen().isValid() &&
+        (day.morningBreakStart().isValid() || day.lunchStart().isValid()))
+    {
+        throw std::invalid_argument("缺少日盘开闭时间，不能设置日盘休息节点");
+    }
+    if (day.morningOpen().isValid())
+    {
+        AsterDateTime start = day.morningOpen();
+        if (day.morningBreakStart().isValid())
+        {
+            if (day.morningBreakStart() >= day.morningBreakEnd())
+            {
+                throw std::invalid_argument("上午小节休息开始必须早于结束");
+            }
+            m_sessions.emplace_back(AsterTradingSession::Type::Day, start, day.morningBreakStart());
+            start = day.morningBreakEnd();
+        }
+        if (day.lunchStart().isValid())
+        {
+            if (day.lunchStart() >= day.afternoonOpen())
+            {
+                throw std::invalid_argument("午间休市开始必须早于下午开盘");
+            }
+            m_sessions.emplace_back(AsterTradingSession::Type::Day, start, day.lunchStart());
+            start = day.afternoonOpen();
+        }
+        m_sessions.emplace_back(AsterTradingSession::Type::Day, start, day.dayClose());
+    }
+
     if (m_sessions.empty())
     {
-        throw std::invalid_argument("交易时段不能为空");
+        throw std::invalid_argument("交易日必须包含连续交易区间");
     }
-    std::sort(m_sessions.begin(), m_sessions.end(), startsBefore);
-    const AsterTradingSession& first = m_sessions.front();
-    const AsterTradingSession& last = m_sessions.back();
-    if (first.type() == AsterSessionType::Night && last.type() == AsterSessionType::Day &&
-        first.startDayOffset() == 0 && first.startTime() < last.endTime())
+    for (const AsterTradingSession& session : m_sessions)
     {
-        throw std::invalid_argument("夜盘起点早于当日日盘结束时间");
+        if (!session.isValid())
+        {
+            throw std::invalid_argument("连续交易区间边界缺失或顺序无效");
+        }
     }
+    std::ranges::sort(m_sessions, std::ranges::less(), &AsterTradingSession::startTime);
     for (std::size_t i = 1; i < m_sessions.size(); ++i)
     {
-        const AsterTradingSession& previous = m_sessions[i - 1];
-        const AsterTradingSession& current = m_sessions[i];
-        if (previous.type() != current.type() && previous.endDayOffset() == 1 &&
-            previous.endTime() > current.startTime())
+        if (m_sessions[i - 1].overlaps(m_sessions[i]))
         {
-            throw std::invalid_argument("跨日夜盘与次日日盘重叠");
-        }
-        if (previous.type() == current.type() &&
-            (previous.endDayOffset() > current.startDayOffset() ||
-             (previous.endDayOffset() == current.startDayOffset() && previous.endTime() > current.startTime())))
-        {
-            throw std::invalid_argument("交易时段重叠");
+            throw std::invalid_argument("连续交易区间重叠");
         }
     }
 }
 
-const std::vector<AsterTradingSession>& AsterTradingHours::sessions() const
+const std::string& AsterTradingHours::exchangeCode() const noexcept
+{
+    return m_exchangeCode;
+}
+
+const std::string& AsterTradingHours::productCode() const noexcept
+{
+    return m_productCode;
+}
+
+const AsterDate& AsterTradingHours::calendarDate() const noexcept
+{
+    return m_calendarDate;
+}
+
+bool AsterTradingHours::isTradingDay() const noexcept
+{
+    return m_tradingDay;
+}
+
+const std::vector<AsterTradingSession>& AsterTradingHours::sessions() const noexcept
 {
     return m_sessions;
 }
 
-std::size_t AsterTradingHours::sessionCount() const
+std::size_t AsterTradingHours::sessionCount() const noexcept
 {
     return m_sessions.size();
 }
 
-bool AsterTradingHours::hasNightSession() const
-{
-    return !m_sessions.empty() && m_sessions.front().type() == AsterSessionType::Night;
-}
-
-const AsterTradingSession* AsterTradingHours::sessionAt(const AsterDateTime& point, const AsterTradingDay& day, const std::chrono::time_zone& zone) const
+bool AsterTradingHours::hasNightSession() const noexcept
 {
     for (const AsterTradingSession& session : m_sessions)
     {
-        if (session.contains(point, day, zone))
+        if (session.type() == AsterTradingSession::Type::Night)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+const AsterTradingSession* AsterTradingHours::sessionAt(const AsterDateTime& point) const
+{
+    if (!point.isValid())
+    {
+        throw std::invalid_argument("查询交易区间需要有效时间");
+    }
+    for (const AsterTradingSession& session : m_sessions)
+    {
+        if (session.contains(point))
         {
             return &session;
         }
@@ -66,95 +154,67 @@ const AsterTradingSession* AsterTradingHours::sessionAt(const AsterDateTime& poi
     return nullptr;
 }
 
-bool AsterTradingHours::contains(const AsterDateTime& point, const AsterTradingDay& day, const std::chrono::time_zone& zone) const
+bool AsterTradingHours::contains(const AsterDateTime& point) const
 {
-    return sessionAt(point, day, zone) != nullptr;
+    return sessionAt(point) != nullptr;
 }
 
-AsterDateTime AsterTradingHours::firstOpenTime(const AsterTradingDay& day, const std::chrono::time_zone& zone) const
+AsterDateTime AsterTradingHours::firstOpenTime() const
 {
+    return m_sessions.empty() ? AsterDateTime() : m_sessions.front().startTime();
+}
+
+AsterDateTime AsterTradingHours::lastCloseTime() const
+{
+    return m_sessions.empty() ? AsterDateTime() : m_sessions.back().endTime();
+}
+
+bool AsterTradingHours::nextBoundary(const AsterDateTime& point, AsterDateTime& boundary) const
+{
+    if (!point.isValid())
+    {
+        throw std::invalid_argument("查询下一交易边界需要有效时间");
+    }
     for (const AsterTradingSession& session : m_sessions)
     {
-        if (session.isScheduled(day))
+        if (session.startTime() > point)
         {
-            return session.startDateTime(day, zone);
-        }
-    }
-    throw std::logic_error("当日没有有效交易时段");
-}
-
-AsterDateTime AsterTradingHours::lastCloseTime(const AsterTradingDay& day, const std::chrono::time_zone& zone) const
-{
-    for (const AsterTradingSession& session : std::views::reverse(m_sessions))
-    {
-        if (session.isScheduled(day))
-        {
-            return session.endDateTime(day, zone);
-        }
-    }
-    throw std::logic_error("当日没有有效交易时段");
-}
-
-bool AsterTradingHours::nextBoundary(const AsterDateTime& point, const AsterTradingDay& day, const std::chrono::time_zone& zone, AsterDateTime& boundary) const
-{
-    for (const AsterTradingSession& session : m_sessions)
-    {
-        if (!session.isScheduled(day))
-        {
-            continue;
-        }
-        const AsterDateTime start = session.startDateTime(day, zone);
-        if (start > point)
-        {
-            boundary = start;
+            boundary = session.startTime();
             return true;
         }
-        const AsterDateTime end = session.endDateTime(day, zone);
-        if (end > point)
+        if (session.endTime() > point)
         {
-            boundary = end;
+            boundary = session.endTime();
             return true;
         }
     }
     return false;
 }
 
-std::chrono::microseconds AsterTradingHours::tradingDuration(const AsterTradingDay& day, const std::chrono::time_zone& zone) const
+std::chrono::microseconds AsterTradingHours::tradingDuration() const
 {
-    if (m_sessions.empty() || (!day.hasNightSession() && m_sessions.back().type() == AsterSessionType::Night))
-    {
-        return std::chrono::microseconds::zero();
-    }
-    return elapsedTradingDuration(lastCloseTime(day, zone), day, zone);
-}
-
-std::chrono::microseconds AsterTradingHours::elapsedTradingDuration(const AsterDateTime& point, const AsterTradingDay& day, const std::chrono::time_zone& zone) const
-{
-    std::chrono::microseconds elapsed(0);
-    std::chrono::sys_time<std::chrono::microseconds> previousEnd = std::chrono::sys_time<std::chrono::microseconds>::min();
+    std::chrono::microseconds total(0);
     for (const AsterTradingSession& session : m_sessions)
     {
-        if (!session.isScheduled(day))
-        {
-            continue;
-        }
-        const AsterDateTime start = session.startDateTime(day, zone);
-        const AsterDateTime end = session.endDateTime(day, zone);
-        if (end <= start || start.toChrono() < previousEnd)
-        {
-            throw std::invalid_argument("实际交易时段倒置或重叠");
-        }
-        if (point > start)
-        {
-            elapsed += start.durationTo(std::min(point, end));
-        }
-        previousEnd = end.toChrono();
+        total += session.duration();
     }
-    return elapsed;
+    return total;
 }
 
-bool AsterTradingHours::startsBefore(const AsterTradingSession& left, const AsterTradingSession& right)
+std::chrono::microseconds AsterTradingHours::elapsedTradingDuration(const AsterDateTime& point) const
 {
-    return std::make_tuple(left.type(), left.startDayOffset(), left.startTime()) <
-           std::make_tuple(right.type(), right.startDayOffset(), right.startTime());
+    if (!point.isValid())
+    {
+        throw std::invalid_argument("累计交易时长需要有效时间");
+    }
+    std::chrono::microseconds elapsed(0);
+    for (const AsterTradingSession& session : m_sessions)
+    {
+        if (point <= session.startTime())
+        {
+            break;
+        }
+        elapsed += session.startTime().durationTo(std::min(point, session.endTime()));
+    }
+    return elapsed;
 }
