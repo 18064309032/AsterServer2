@@ -3,31 +3,31 @@
 #include "asterproduct.h"
 
 AsterProduct::AsterProduct(const std::string& exchangeCode, const std::string& code)
-    : m_exchangeCode(exchangeCode),
-      m_code(code),
-      m_exchangeSymbol(),
-      m_name(),
-      m_type(),
-      m_category(),
-      m_multiplier(-1),
-      m_priceTick(std::numeric_limits<double>::quiet_NaN()),
-      m_unit(),
-      m_quoteUnit(),
-      m_currency(),
-      m_minMarketVolume(-1),
-      m_maxMarketVolume(-1),
-      m_minLimitVolume(-1),
-      m_maxLimitVolume(-1),
-      m_positionType(),
-      m_positionDateType(),
-      m_closeType(),
-      m_description(),
-      m_origin(),
-      m_uses(),
-      m_seasonality(),
-      m_deliveryUnit(),
-      m_deliveryStandard(),
-      m_deliveryMethod()
+    : m_exchangeCode(exchangeCode)
+    , m_code(code)
+    , m_exchangeSymbol()
+    , m_name()
+    , m_type()
+    , m_category()
+    , m_multiplier(-1)
+    , m_priceTick(std::numeric_limits<double>::quiet_NaN())
+    , m_unit()
+    , m_quoteUnit()
+    , m_currency()
+    , m_minMarketVolume(-1)
+    , m_maxMarketVolume(-1)
+    , m_minLimitVolume(-1)
+    , m_maxLimitVolume(-1)
+    , m_positionType()
+    , m_positionDateType()
+    , m_closeType()
+    , m_description()
+    , m_origin()
+    , m_uses()
+    , m_seasonality()
+    , m_deliveryUnit()
+    , m_deliveryStandard()
+    , m_deliveryMethod()
 {
 }
 

@@ -110,7 +110,7 @@ public:
     /**
      * @brief 安装同线程过滤器，最后安装或重新安装的过滤器优先执行。
      *
-     * @param filter 借用的过滤器对象，空指针无效。
+     * @param filter 借用的非空过滤器对象，调用方须保证其有效。
      * @throws std::logic_error 安装操作或过滤器与被观察对象不在同一线程。
      */
     void installEventFilter(AsterObject* filter);

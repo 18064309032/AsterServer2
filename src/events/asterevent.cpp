@@ -1,9 +1,9 @@
 #include "asterevent.h"
 
 AsterEvent::AsterEvent(Aster::EventType type)
-    : m_type(type),
-      m_accepted(true),
-      m_createdAt(AsterDateTime::currentDateTime())
+    : m_type(type)
+    , m_accepted(true)
+    , m_createdAt(AsterDateTime::currentDateTime())
 {
 }
 

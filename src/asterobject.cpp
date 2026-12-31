@@ -13,12 +13,12 @@
 #include "asterobject.h"
 
 AsterObject::AsterObject(AsterObject* parent)
-    : m_threadData(AsterThreadData::current()),
-      m_objectName(),
-      m_parent(nullptr),
-      m_children(),
-      m_eventFilters(),
-      m_watchedObjects()
+    : m_threadData(AsterThreadData::current())
+    , m_objectName()
+    , m_parent(nullptr)
+    , m_children()
+    , m_eventFilters()
+    , m_watchedObjects()
 {
     try
     {
@@ -86,18 +86,18 @@ void AsterObject::deleteLater()
 
 std::uint64_t AsterObject::startTimer(std::chrono::milliseconds interval)
 {
-    if (!m_threadData->isCurrentThread() || !eventEngine())
+    if (!eventEngine())
     {
-        throw std::logic_error("启动定时器需要在已关联事件引擎的对象所属线程执行");
+        throw std::logic_error("启动定时器需要已关联的事件引擎");
     }
     return eventEngine()->registerTimer(interval, this);
 }
 
 void AsterObject::killTimer(std::uint64_t timerId)
 {
-    if (!m_threadData->isCurrentThread() || !eventEngine())
+    if (!eventEngine())
     {
-        throw std::logic_error("停止定时器需要在已关联事件引擎的对象所属线程执行");
+        throw std::logic_error("停止定时器需要已关联的事件引擎");
     }
     eventEngine()->unregisterTimer(timerId, this);
 }
@@ -170,10 +170,6 @@ const std::vector<AsterObject*>& AsterObject::children() const noexcept
 
 void AsterObject::installEventFilter(AsterObject* filter)
 {
-    if (!filter)
-    {
-        return;
-    }
     if (!m_threadData->isCurrentThread() || filter->threadData() != m_threadData)
     {
         throw std::logic_error("事件过滤器必须在被观察对象所属线程创建并安装");

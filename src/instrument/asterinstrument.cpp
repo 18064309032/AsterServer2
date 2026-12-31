@@ -3,37 +3,37 @@
 #include "asterinstrument.h"
 
 AsterInstrument::AsterInstrument(const std::string& exchangeCode, const std::string& productCode, const std::string& code)
-    : m_exchangeCode(exchangeCode),
-      m_productCode(productCode),
-      m_code(code),
-      m_nativeCode(),
-      m_name(),
-      m_type(),
-      m_deliveryYear(-1),
-      m_deliveryMonth(-1),
-      m_multiplier(-1),
-      m_priceTick(std::numeric_limits<double>::quiet_NaN()),
-      m_minMarketVolume(-1),
-      m_maxMarketVolume(-1),
-      m_minLimitVolume(-1),
-      m_maxLimitVolume(-1),
-      m_createdOn(),
-      m_listedOn(),
-      m_expiresOn(),
-      m_deliveryStart(),
-      m_deliveryEnd(),
-      m_phase(),
-      m_trading(false),
-      m_positionType(),
-      m_positionDateType(),
-      m_longMarginRatio(std::numeric_limits<double>::quiet_NaN()),
-      m_shortMarginRatio(std::numeric_limits<double>::quiet_NaN()),
-      m_maxMarginSide(),
-      m_underlyingCode(),
-      m_strikePrice(std::numeric_limits<double>::quiet_NaN()),
-      m_optionType(),
-      m_underlyingMultiplier(std::numeric_limits<double>::quiet_NaN()),
-      m_combinationType()
+    : m_exchangeCode(exchangeCode)
+    , m_productCode(productCode)
+    , m_code(code)
+    , m_nativeCode()
+    , m_name()
+    , m_type()
+    , m_deliveryYear(-1)
+    , m_deliveryMonth(-1)
+    , m_multiplier(-1)
+    , m_priceTick(std::numeric_limits<double>::quiet_NaN())
+    , m_minMarketVolume(-1)
+    , m_maxMarketVolume(-1)
+    , m_minLimitVolume(-1)
+    , m_maxLimitVolume(-1)
+    , m_createdOn()
+    , m_listedOn()
+    , m_expiresOn()
+    , m_deliveryStart()
+    , m_deliveryEnd()
+    , m_phase()
+    , m_trading(false)
+    , m_positionType()
+    , m_positionDateType()
+    , m_longMarginRatio(std::numeric_limits<double>::quiet_NaN())
+    , m_shortMarginRatio(std::numeric_limits<double>::quiet_NaN())
+    , m_maxMarginSide()
+    , m_underlyingCode()
+    , m_strikePrice(std::numeric_limits<double>::quiet_NaN())
+    , m_optionType()
+    , m_underlyingMultiplier(std::numeric_limits<double>::quiet_NaN())
+    , m_combinationType()
 {
 }
 

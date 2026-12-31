@@ -4,18 +4,18 @@
 #include "asterloginrequest.h"
 
 AsterLoginRequest::AsterLoginRequest(const std::string& brokerCode, const std::string& userId)
-    : m_brokerCode(brokerCode),
-      m_userId(userId),
-      m_tradingDay(),
-      m_password(),
-      m_oneTimePassword(),
-      m_productInfo(),
-      m_interfaceProductInfo(),
-      m_protocolInfo(),
-      m_macAddress(),
-      m_clientIpAddress(),
-      m_clientIpPort(0),
-      m_loginRemark()
+    : m_brokerCode(brokerCode)
+    , m_userId(userId)
+    , m_tradingDay()
+    , m_password()
+    , m_oneTimePassword()
+    , m_productInfo()
+    , m_interfaceProductInfo()
+    , m_protocolInfo()
+    , m_macAddress()
+    , m_clientIpAddress()
+    , m_clientIpPort(0)
+    , m_loginRemark()
 {
 }
 

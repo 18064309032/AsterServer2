@@ -3,31 +3,31 @@
 #include "asterfundsnapshot.h"
 
 AsterFundSnapshot::AsterFundSnapshot(std::int64_t accountId, const std::string& currency, const std::string& bizType)
-    : m_accountId(accountId),
-      m_currency(currency),
-      m_bizType(bizType),
-      m_tradingDay(),
-      m_settlementId(-1),
-      m_snapshotAt(),
-      m_preBalance(std::numeric_limits<double>::quiet_NaN()),
-      m_preMargin(std::numeric_limits<double>::quiet_NaN()),
-      m_balance(std::numeric_limits<double>::quiet_NaN()),
-      m_available(std::numeric_limits<double>::quiet_NaN()),
-      m_withdrawQuota(std::numeric_limits<double>::quiet_NaN()),
-      m_margin(std::numeric_limits<double>::quiet_NaN()),
-      m_exchangeMargin(std::numeric_limits<double>::quiet_NaN()),
-      m_deliveryMargin(std::numeric_limits<double>::quiet_NaN()),
-      m_frozenMargin(std::numeric_limits<double>::quiet_NaN()),
-      m_frozenCash(std::numeric_limits<double>::quiet_NaN()),
-      m_frozenCommission(std::numeric_limits<double>::quiet_NaN()),
-      m_commission(std::numeric_limits<double>::quiet_NaN()),
-      m_closeProfit(std::numeric_limits<double>::quiet_NaN()),
-      m_positionProfit(std::numeric_limits<double>::quiet_NaN()),
-      m_deposit(std::numeric_limits<double>::quiet_NaN()),
-      m_withdraw(std::numeric_limits<double>::quiet_NaN()),
-      m_cashIn(std::numeric_limits<double>::quiet_NaN()),
-      m_interest(std::numeric_limits<double>::quiet_NaN()),
-      m_reserve(std::numeric_limits<double>::quiet_NaN())
+    : m_accountId(accountId)
+    , m_currency(currency)
+    , m_bizType(bizType)
+    , m_tradingDay()
+    , m_settlementId(-1)
+    , m_snapshotAt()
+    , m_preBalance(std::numeric_limits<double>::quiet_NaN())
+    , m_preMargin(std::numeric_limits<double>::quiet_NaN())
+    , m_balance(std::numeric_limits<double>::quiet_NaN())
+    , m_available(std::numeric_limits<double>::quiet_NaN())
+    , m_withdrawQuota(std::numeric_limits<double>::quiet_NaN())
+    , m_margin(std::numeric_limits<double>::quiet_NaN())
+    , m_exchangeMargin(std::numeric_limits<double>::quiet_NaN())
+    , m_deliveryMargin(std::numeric_limits<double>::quiet_NaN())
+    , m_frozenMargin(std::numeric_limits<double>::quiet_NaN())
+    , m_frozenCash(std::numeric_limits<double>::quiet_NaN())
+    , m_frozenCommission(std::numeric_limits<double>::quiet_NaN())
+    , m_commission(std::numeric_limits<double>::quiet_NaN())
+    , m_closeProfit(std::numeric_limits<double>::quiet_NaN())
+    , m_positionProfit(std::numeric_limits<double>::quiet_NaN())
+    , m_deposit(std::numeric_limits<double>::quiet_NaN())
+    , m_withdraw(std::numeric_limits<double>::quiet_NaN())
+    , m_cashIn(std::numeric_limits<double>::quiet_NaN())
+    , m_interest(std::numeric_limits<double>::quiet_NaN())
+    , m_reserve(std::numeric_limits<double>::quiet_NaN())
 {
 }
 

@@ -5,7 +5,7 @@
 class AsterEventEngine;
 
 /**
- * @brief 保存所属线程的标识及其借用的事件引擎，每个线程拥有独立的上下文。
+ * @brief 保存所属线程的标识和借用的事件引擎，每个线程拥有独立的上下文。
  */
 class AsterThreadData final
 {
@@ -13,7 +13,7 @@ private:
     /**
      * @brief 记录创建线程的标识，初始时不关联事件引擎。
      */
-    AsterThreadData() noexcept;
+    AsterThreadData();
 
     /**
      * @brief 在线程退出时销毁上下文，事件引擎由其所有者释放。
@@ -21,13 +21,6 @@ private:
     ~AsterThreadData();
 
 public:
-    /**
-     * @brief 读取上下文所属线程的标识。
-     *
-     * @return 创建该上下文的线程标识。
-     */
-    std::thread::id threadId() const noexcept;
-
     /**
      * @brief 判断调用方是否正在所属线程中执行。
      *
@@ -51,11 +44,11 @@ public:
 
 public:
     /**
-     * @brief 获取当前执行线程的上下文，同一线程内多次调用返回同一实例。
+     * @brief 获取当前执行线程的上下文，首次使用时创建线程上下文，同一线程内返回同一实例。
      *
      * @return 借用的线程上下文指针，所属线程退出后失效。
      */
-    static AsterThreadData* current() noexcept;
+    static AsterThreadData* current();
 
 private:
     AsterThreadData(const AsterThreadData&) = delete;

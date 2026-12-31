@@ -4,13 +4,25 @@
 #include <cstring>
 #include <iterator>
 #include <limits>
+#include <memory>
 #include <string_view>
 #include <windows.h>
 
+#include "asterdatetime.h"
 #include "astererror.h"
+#include "astereventengine.h"
 #include "asterforquote.h"
 #include "asterloginrequest.h"
 #include "asterloginresponse.h"
+#include "astermdconnectionevent.h"
+#include "astermderrorevent.h"
+#include "astermdforquoteevent.h"
+#include "astermdheartbeatevent.h"
+#include "astermdloginevent.h"
+#include "astermdlogoutevent.h"
+#include "astermdmulticastevent.h"
+#include "astermdsubscriptionevent.h"
+#include "astermdtickevent.h"
 #include "astermulticastinstrument.h"
 #include "asterorderbook.h"
 #include "asterpricelevel.h"
@@ -20,8 +32,8 @@
 #include "astermdapi.h"
 
 AsterMdApi::AsterMdApi(AsterEventEngine* eventEngine)
-    : m_api(nullptr),
-      m_eventEngine(eventEngine)
+    : m_api(nullptr)
+    , m_eventEngine(eventEngine)
 {
 }
 
@@ -30,12 +42,7 @@ AsterMdApi::~AsterMdApi()
     m_api->Release();
 }
 
-std::string AsterMdApi::getApiVersion()
-{
-    return CThostFtdcMdApi::GetApiVersion();
-}
-
-void AsterMdApi::init(const std::string &flowPath, bool isUsingUdp, bool isMulticast)
+void AsterMdApi::init(const std::string& flowPath, bool isUsingUdp, bool isMulticast)
 {
     m_api = CThostFtdcMdApi::CreateFtdcMdApi(flowPath.data(), isUsingUdp, isMulticast);
     m_api->RegisterSpi(this);
@@ -51,7 +58,7 @@ AsterDate AsterMdApi::getTradingDay() const
     return AsterDate::fromString(m_api->GetTradingDay());
 }
 
-void AsterMdApi::registerFront(std::vector<std::string>& addresses)
+void AsterMdApi::registerFront(std::vector<std::string> addresses)
 {
     for (std::string& address : addresses)
     {
@@ -172,19 +179,30 @@ int AsterMdApi::reqQryMulticastInstrument(int topicId, const std::string& native
     return m_api->ReqQryMulticastInstrument(&input, requestId);
 }
 
+std::string AsterMdApi::getApiVersion()
+{
+    return CThostFtdcMdApi::GetApiVersion();
+}
+
 void AsterMdApi::OnFrontConnected()
 {
+    AsterMdConnectionEvent event(AsterMdConnectionEvent::State::Connected, 0);
+    m_eventEngine->broadcastEvent(&event);
 }
 
-void AsterMdApi::OnFrontDisconnected(int)
+void AsterMdApi::OnFrontDisconnected(int nReason)
 {
+    AsterMdConnectionEvent event(AsterMdConnectionEvent::State::Disconnected, nReason);
+    m_eventEngine->broadcastEvent(&event);
 }
 
-void AsterMdApi::OnHeartBeatWarning(int)
+void AsterMdApi::OnHeartBeatWarning(int nTimeLapse)
 {
+    AsterMdHeartbeatEvent event(nTimeLapse);
+    m_eventEngine->broadcastEvent(&event);
 }
 
-void AsterMdApi::OnRspUserLogin(CThostFtdcRspUserLoginField* pRspUserLogin, CThostFtdcRspInfoField* pRspInfo, int, bool)
+void AsterMdApi::OnRspUserLogin(CThostFtdcRspUserLoginField* pRspUserLogin, CThostFtdcRspInfoField* pRspInfo, int nRequestID, bool bIsLast)
 {
     const CThostFtdcRspInfoField info = pRspInfo ? *pRspInfo : CThostFtdcRspInfoField{};
     wchar_t wide[sizeof(info.ErrorMsg)]{};
@@ -223,9 +241,11 @@ void AsterMdApi::OnRspUserLogin(CThostFtdcRspUserLoginField* pRspUserLogin, CTho
     response.setCffexTime(AsterTime::fromString(std::string_view(login.FFEXTime, strnlen_s(login.FFEXTime, sizeof(login.FFEXTime)))));
     response.setIneTime(AsterTime::fromString(std::string_view(login.INETime, strnlen_s(login.INETime, sizeof(login.INETime)))));
     response.setGfexTime(AsterTime::fromString(std::string_view(login.GFEXTime, strnlen_s(login.GFEXTime, sizeof(login.GFEXTime)))));
+    AsterMdLoginEvent event(std::make_shared<const AsterLoginResponse>(response), error, nRequestID, bIsLast);
+    m_eventEngine->broadcastEvent(&event);
 }
 
-void AsterMdApi::OnRspUserLogout(CThostFtdcUserLogoutField* pUserLogout, CThostFtdcRspInfoField* pRspInfo, int, bool)
+void AsterMdApi::OnRspUserLogout(CThostFtdcUserLogoutField* pUserLogout, CThostFtdcRspInfoField* pRspInfo, int nRequestID, bool bIsLast)
 {
     const CThostFtdcRspInfoField info = pRspInfo ? *pRspInfo : CThostFtdcRspInfoField{};
     wchar_t wide[sizeof(info.ErrorMsg)]{};
@@ -240,9 +260,11 @@ void AsterMdApi::OnRspUserLogout(CThostFtdcUserLogoutField* pUserLogout, CThostF
     const std::string userId = pUserLogout
         ? std::string(pUserLogout->UserID, strnlen_s(pUserLogout->UserID, sizeof(pUserLogout->UserID)))
         : std::string();
+    AsterMdLogoutEvent event(brokerCode, userId, pUserLogout != nullptr, error, nRequestID, bIsLast);
+    m_eventEngine->broadcastEvent(&event);
 }
 
-void AsterMdApi::OnRspQryMulticastInstrument(CThostFtdcMulticastInstrumentField* pMulticastInstrument, CThostFtdcRspInfoField* pRspInfo, int, bool)
+void AsterMdApi::OnRspQryMulticastInstrument(CThostFtdcMulticastInstrumentField* pMulticastInstrument, CThostFtdcRspInfoField* pRspInfo, int nRequestID, bool bIsLast)
 {
     const CThostFtdcRspInfoField info = pRspInfo ? *pRspInfo : CThostFtdcRspInfoField{};
     wchar_t wide[sizeof(info.ErrorMsg)]{};
@@ -258,9 +280,11 @@ void AsterMdApi::OnRspQryMulticastInstrument(CThostFtdcMulticastInstrumentField*
     response.setVolumeMultiple(record.VolumeMultiple < 0 || record.VolumeMultiple == INT_MAX ? -1 : record.VolumeMultiple);
     response.setPriceTick(std::isfinite(record.PriceTick) && record.PriceTick != std::numeric_limits<double>::max()
                               ? record.PriceTick : std::numeric_limits<double>::quiet_NaN());
+    AsterMdMulticastEvent event(std::make_shared<const AsterMulticastInstrument>(response), error, nRequestID, bIsLast);
+    m_eventEngine->broadcastEvent(&event);
 }
 
-void AsterMdApi::OnRspError(CThostFtdcRspInfoField* pRspInfo, int, bool)
+void AsterMdApi::OnRspError(CThostFtdcRspInfoField* pRspInfo, int nRequestID, bool bIsLast)
 {
     const CThostFtdcRspInfoField info = pRspInfo ? *pRspInfo : CThostFtdcRspInfoField{};
     wchar_t wide[sizeof(info.ErrorMsg)]{};
@@ -269,23 +293,11 @@ void AsterMdApi::OnRspError(CThostFtdcRspInfoField* pRspInfo, int, bool)
     const int count = MultiByteToWideChar(936, MB_ERR_INVALID_CHARS, info.ErrorMsg, length, wide, static_cast<int>(std::size(wide)));
     const int size = WideCharToMultiByte(CP_UTF8, 0, wide, count, message, sizeof(message), nullptr, nullptr);
     const AsterError error(info.ErrorID, std::string(message, size));
+    AsterMdErrorEvent event(error, nRequestID, bIsLast);
+    m_eventEngine->broadcastEvent(&event);
 }
 
-void AsterMdApi::OnRspSubMarketData(CThostFtdcSpecificInstrumentField* pSpecificInstrument, CThostFtdcRspInfoField* pRspInfo, int, bool)
-{
-    const CThostFtdcRspInfoField info = pRspInfo ? *pRspInfo : CThostFtdcRspInfoField{};
-    wchar_t wide[sizeof(info.ErrorMsg)]{};
-    char message[sizeof(info.ErrorMsg) * 3]{};
-    const int length = static_cast<int>(strnlen_s(info.ErrorMsg, sizeof(info.ErrorMsg)));
-    const int count = MultiByteToWideChar(936, MB_ERR_INVALID_CHARS, info.ErrorMsg, length, wide, static_cast<int>(std::size(wide)));
-    const int size = WideCharToMultiByte(CP_UTF8, 0, wide, count, message, sizeof(message), nullptr, nullptr);
-    const AsterError error(info.ErrorID, std::string(message, size));
-    const std::string code = pSpecificInstrument
-        ? std::string(pSpecificInstrument->InstrumentID, strnlen_s(pSpecificInstrument->InstrumentID, sizeof(pSpecificInstrument->InstrumentID)))
-        : std::string();
-}
-
-void AsterMdApi::OnRspUnSubMarketData(CThostFtdcSpecificInstrumentField* pSpecificInstrument, CThostFtdcRspInfoField* pRspInfo, int, bool)
+void AsterMdApi::OnRspSubMarketData(CThostFtdcSpecificInstrumentField* pSpecificInstrument, CThostFtdcRspInfoField* pRspInfo, int nRequestID, bool bIsLast)
 {
     const CThostFtdcRspInfoField info = pRspInfo ? *pRspInfo : CThostFtdcRspInfoField{};
     wchar_t wide[sizeof(info.ErrorMsg)]{};
@@ -297,9 +309,11 @@ void AsterMdApi::OnRspUnSubMarketData(CThostFtdcSpecificInstrumentField* pSpecif
     const std::string code = pSpecificInstrument
         ? std::string(pSpecificInstrument->InstrumentID, strnlen_s(pSpecificInstrument->InstrumentID, sizeof(pSpecificInstrument->InstrumentID)))
         : std::string();
+    AsterMdSubscriptionEvent event(AsterSubscriptionType::MarketData, AsterSubscriptionAction::Subscribe, code, pSpecificInstrument != nullptr, error, nRequestID, bIsLast);
+    m_eventEngine->broadcastEvent(&event);
 }
 
-void AsterMdApi::OnRspSubForQuoteRsp(CThostFtdcSpecificInstrumentField* pSpecificInstrument, CThostFtdcRspInfoField* pRspInfo, int, bool)
+void AsterMdApi::OnRspUnSubMarketData(CThostFtdcSpecificInstrumentField* pSpecificInstrument, CThostFtdcRspInfoField* pRspInfo, int nRequestID, bool bIsLast)
 {
     const CThostFtdcRspInfoField info = pRspInfo ? *pRspInfo : CThostFtdcRspInfoField{};
     wchar_t wide[sizeof(info.ErrorMsg)]{};
@@ -311,9 +325,11 @@ void AsterMdApi::OnRspSubForQuoteRsp(CThostFtdcSpecificInstrumentField* pSpecifi
     const std::string code = pSpecificInstrument
         ? std::string(pSpecificInstrument->InstrumentID, strnlen_s(pSpecificInstrument->InstrumentID, sizeof(pSpecificInstrument->InstrumentID)))
         : std::string();
+    AsterMdSubscriptionEvent event(AsterSubscriptionType::MarketData, AsterSubscriptionAction::Unsubscribe, code, pSpecificInstrument != nullptr, error, nRequestID, bIsLast);
+    m_eventEngine->broadcastEvent(&event);
 }
 
-void AsterMdApi::OnRspUnSubForQuoteRsp(CThostFtdcSpecificInstrumentField* pSpecificInstrument, CThostFtdcRspInfoField* pRspInfo, int, bool)
+void AsterMdApi::OnRspSubForQuoteRsp(CThostFtdcSpecificInstrumentField* pSpecificInstrument, CThostFtdcRspInfoField* pRspInfo, int nRequestID, bool bIsLast)
 {
     const CThostFtdcRspInfoField info = pRspInfo ? *pRspInfo : CThostFtdcRspInfoField{};
     wchar_t wide[sizeof(info.ErrorMsg)]{};
@@ -325,10 +341,29 @@ void AsterMdApi::OnRspUnSubForQuoteRsp(CThostFtdcSpecificInstrumentField* pSpeci
     const std::string code = pSpecificInstrument
         ? std::string(pSpecificInstrument->InstrumentID, strnlen_s(pSpecificInstrument->InstrumentID, sizeof(pSpecificInstrument->InstrumentID)))
         : std::string();
+    AsterMdSubscriptionEvent event(AsterSubscriptionType::ForQuote, AsterSubscriptionAction::Subscribe, code, pSpecificInstrument != nullptr, error, nRequestID, bIsLast);
+    m_eventEngine->broadcastEvent(&event);
+}
+
+void AsterMdApi::OnRspUnSubForQuoteRsp(CThostFtdcSpecificInstrumentField* pSpecificInstrument, CThostFtdcRspInfoField* pRspInfo, int nRequestID, bool bIsLast)
+{
+    const CThostFtdcRspInfoField info = pRspInfo ? *pRspInfo : CThostFtdcRspInfoField{};
+    wchar_t wide[sizeof(info.ErrorMsg)]{};
+    char message[sizeof(info.ErrorMsg) * 3]{};
+    const int length = static_cast<int>(strnlen_s(info.ErrorMsg, sizeof(info.ErrorMsg)));
+    const int count = MultiByteToWideChar(936, MB_ERR_INVALID_CHARS, info.ErrorMsg, length, wide, static_cast<int>(std::size(wide)));
+    const int size = WideCharToMultiByte(CP_UTF8, 0, wide, count, message, sizeof(message), nullptr, nullptr);
+    const AsterError error(info.ErrorID, std::string(message, size));
+    const std::string code = pSpecificInstrument
+        ? std::string(pSpecificInstrument->InstrumentID, strnlen_s(pSpecificInstrument->InstrumentID, sizeof(pSpecificInstrument->InstrumentID)))
+        : std::string();
+    AsterMdSubscriptionEvent event(AsterSubscriptionType::ForQuote, AsterSubscriptionAction::Unsubscribe, code, pSpecificInstrument != nullptr, error, nRequestID, bIsLast);
+    m_eventEngine->broadcastEvent(&event);
 }
 
 void AsterMdApi::OnRtnDepthMarketData(CThostFtdcDepthMarketDataField* pDepthMarketData)
 {
+    const AsterDateTime receivedAt = AsterDateTime::currentDateTime();
     CThostFtdcDepthMarketDataField record = *pDepthMarketData;
     for (double* field : {&record.LastPrice, &record.PreSettlementPrice, &record.PreClosePrice, &record.PreOpenInterest,
                           &record.OpenPrice, &record.HighestPrice, &record.LowestPrice, &record.Turnover,
@@ -386,6 +421,9 @@ void AsterMdApi::OnRtnDepthMarketData(CThostFtdcDepthMarketDataField* pDepthMark
     book.setAsk(4, AsterPriceLevel(record.AskPrice4, record.AskVolume4));
     book.setAsk(5, AsterPriceLevel(record.AskPrice5, record.AskVolume5));
     tick.setOrderBook(book);
+    tick.setReceivedAt(receivedAt);
+    AsterMdTickEvent event(tick, updateTime);
+    m_eventEngine->broadcastEvent(&event);
 }
 
 void AsterMdApi::OnRtnForQuoteRsp(CThostFtdcForQuoteRspField* pForQuoteRsp)
@@ -398,4 +436,6 @@ void AsterMdApi::OnRtnForQuoteRsp(CThostFtdcForQuoteRspField* pForQuoteRsp)
     notice.setTradingDay(AsterDate::fromString(std::string_view(record.TradingDay, strnlen_s(record.TradingDay, sizeof(record.TradingDay)))));
     notice.setActionDay(AsterDate::fromString(std::string_view(record.ActionDay, strnlen_s(record.ActionDay, sizeof(record.ActionDay)))));
     notice.setForQuoteTime(AsterTime::fromString(std::string_view(record.ForQuoteTime, strnlen_s(record.ForQuoteTime, sizeof(record.ForQuoteTime)))));
+    AsterMdForQuoteEvent event(notice);
+    m_eventEngine->broadcastEvent(&event);
 }

@@ -3,12 +3,12 @@
 #include "astermulticastinstrument.h"
 
 AsterMulticastInstrument::AsterMulticastInstrument(int topicId, int instrumentNo, const std::string& nativeCode)
-    : m_topicId(topicId),
-      m_instrumentNo(instrumentNo),
-      m_nativeCode(nativeCode),
-      m_codePrice(std::numeric_limits<double>::quiet_NaN()),
-      m_volumeMultiple(-1),
-      m_priceTick(std::numeric_limits<double>::quiet_NaN())
+    : m_topicId(topicId)
+    , m_instrumentNo(instrumentNo)
+    , m_nativeCode(nativeCode)
+    , m_codePrice(std::numeric_limits<double>::quiet_NaN())
+    , m_volumeMultiple(-1)
+    , m_priceTick(std::numeric_limits<double>::quiet_NaN())
 {
 }
 

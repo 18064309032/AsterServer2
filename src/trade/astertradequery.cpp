@@ -1,11 +1,11 @@
 #include "astertradequery.h"
 
 AsterTradeQuery::AsterTradeQuery(std::int64_t accountId)
-    : m_accountId(accountId),
-      m_firstDay(),
-      m_lastDay(),
-      m_offset(0),
-      m_limit(0)
+    : m_accountId(accountId)
+    , m_firstDay()
+    , m_lastDay()
+    , m_offset(0)
+    , m_limit(0)
 {
 }
 

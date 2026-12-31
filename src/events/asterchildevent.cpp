@@ -3,8 +3,8 @@
 #include "asterchildevent.h"
 
 AsterChildEvent::AsterChildEvent(Aster::EventType type, AsterObject* child)
-    : AsterEvent(type),
-      m_child(child)
+    : AsterEvent(type)
+    , m_child(child)
 {
     if (type != Aster::EventType::ChildAdded && type != Aster::EventType::ChildRemoved)
     {

@@ -1,12 +1,12 @@
 #include "asterfundsnapshotquery.h"
 
 AsterFundSnapshotQuery::AsterFundSnapshotQuery(std::int64_t accountId, const std::string& currency)
-    : m_accountId(accountId),
-      m_currency(currency),
-      m_beginTime(),
-      m_endTime(),
-      m_offset(0),
-      m_limit(0)
+    : m_accountId(accountId)
+    , m_currency(currency)
+    , m_beginTime()
+    , m_endTime()
+    , m_offset(0)
+    , m_limit(0)
 {
 }
 

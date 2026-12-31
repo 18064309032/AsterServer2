@@ -66,7 +66,7 @@ public:
     std::size_t offset() const noexcept;
 
     /**
-     * @brief 读取最大返回条数，须大于零，由处理入口校验。
+     * @brief 读取最大返回条数，0 返回空集合，不表示无限制。
      *
      * @return 保存的参数值。
      */
@@ -94,9 +94,9 @@ public:
     void setOffset(std::size_t offset) noexcept;
 
     /**
-     * @brief 设置最大返回条数，须大于零，由处理入口校验，在调用数据接口前设置。
+     * @brief 设置最大返回条数，0 返回空集合，不表示无限制，在调用数据接口前设置。
      *
-     * @param limit 最大返回条数，须大于零，由处理入口校验，0 表示未设置，处理入口必须拒绝。
+     * @param limit 最大返回条数，0 返回空集合，不表示无限制。
      */
     void setLimit(std::size_t limit) noexcept;
 
@@ -107,5 +107,5 @@ private:
     AsterDateTime m_beginTime; ///< 包含的 K 线开始时间下界，默认未设置
     AsterDateTime m_endTime; ///< 不包含的 K 线开始时间上界，默认未设置
     std::size_t m_offset; ///< 查询偏移，按约定稳定顺序分页，默认 0
-    std::size_t m_limit; ///< 最大返回条数，须大于零，由处理入口校验，默认 0
+    std::size_t m_limit; ///< 最大返回条数，0 返回空集合，不表示无限制，默认 0
 };

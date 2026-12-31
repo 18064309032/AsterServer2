@@ -1,12 +1,12 @@
 #include "asterforquote.h"
 
 AsterForQuote::AsterForQuote(const std::string& exchangeCode, const std::string& instrumentCode)
-    : m_exchangeCode(exchangeCode),
-      m_instrumentCode(instrumentCode),
-      m_forQuoteSysId(),
-      m_tradingDay(),
-      m_actionDay(),
-      m_forQuoteTime()
+    : m_exchangeCode(exchangeCode)
+    , m_instrumentCode(instrumentCode)
+    , m_forQuoteSysId()
+    , m_tradingDay()
+    , m_actionDay()
+    , m_forQuoteTime()
 {
 }
 

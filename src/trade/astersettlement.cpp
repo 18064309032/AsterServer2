@@ -1,14 +1,14 @@
 #include "astersettlement.h"
 
 AsterSettlement::AsterSettlement(std::int64_t accountId, const std::string& currency)
-    : m_accountId(accountId),
-      m_currency(currency),
-      m_tradingDay(),
-      m_settlementId(-1),
-      m_content(),
-      m_receivedAt(),
-      m_confirmDate(),
-      m_confirmTime()
+    : m_accountId(accountId)
+    , m_currency(currency)
+    , m_tradingDay()
+    , m_settlementId(-1)
+    , m_content()
+    , m_receivedAt()
+    , m_confirmDate()
+    , m_confirmTime()
 {
 }
 

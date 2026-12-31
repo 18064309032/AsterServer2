@@ -4,18 +4,23 @@
 
 #include "asterserverconfig.h"
 
+AsterServerConfig::AsterServerConfig()
+    : m_environment(Environment::Server)
+    , m_activeAccountId(0)
+    , m_mdFlowPath()
+    , m_mdUseUdp(false)
+    , m_mdMulticast(false)
+    , m_tdFlowPath()
+    , m_tdPrivateTopic(TopicMode::None)
+    , m_tdPublicTopic(TopicMode::None)
+    , m_interfaceProductInfo()
+    , m_protocolInfo()
+    , m_loginRemark()
+{
+}
+
 AsterServerConfig::AsterServerConfig(const Json::Value& custom, const std::filesystem::path& baseDirectory)
-    : m_environment(Environment::Server),
-      m_activeAccountId(0),
-      m_mdFlowPath(),
-      m_mdUseUdp(false),
-      m_mdMulticast(false),
-      m_tdFlowPath(),
-      m_tdPrivateTopic(TopicMode::None),
-      m_tdPublicTopic(TopicMode::None),
-      m_interfaceProductInfo(),
-      m_protocolInfo(),
-      m_loginRemark()
+    : AsterServerConfig()
 {
     if (!custom.isObject())
     {

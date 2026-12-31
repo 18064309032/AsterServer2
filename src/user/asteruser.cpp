@@ -1,18 +1,18 @@
 #include "asteruser.h"
 
 AsterUser::AsterUser(const std::string& username)
-    : m_id(0),
-      m_username(username),
-      m_displayName(),
-      m_passwordHash(),
-      m_admin(false),
-      m_enabled(false),
-      m_email(),
-      m_phone(),
-      m_createdAt(),
-      m_updatedAt(),
-      m_lastLoginAt(),
-      m_lastLoginIp()
+    : m_id(0)
+    , m_username(username)
+    , m_displayName()
+    , m_passwordHash()
+    , m_admin(false)
+    , m_enabled(false)
+    , m_email()
+    , m_phone()
+    , m_createdAt()
+    , m_updatedAt()
+    , m_lastLoginAt()
+    , m_lastLoginIp()
 {
 }
 

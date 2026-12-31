@@ -12,22 +12,32 @@
 #include <json/writer.h>
 #include <trantor/net/EventLoop.h>
 
-#include "astersystemstartevent.h"
-#include "astersystemstopevent.h"
+#include "asteraccountchangedevent.h"
+#include "asterappstartevent.h"
+#include "asterenginestatechangeevent.h"
+#include "astereventengine.h"
+#include "astersystemmessageevent.h"
 #include "asterthreaddata.h"
-#include "astertimerevent.h"
 
 #include "asterdataengine.h"
 
 AsterDataEngine::AsterDataEngine(AsterObject* parent)
-    : AsterEngine(Aster::EngineType::Data, parent),
-      m_database(),
-      m_pendingOperations(0),
-      m_stateTimerId(trantor::InvalidTimerId)
+    : AsterObject(parent)
+    , m_state(Aster::EngineState::Created)
+    , m_database()
+    , m_pendingOperations(0)
 {
+    if (!eventEngine())
+    {
+        throw std::logic_error("创建数据引擎前必须在当前线程创建事件引擎");
+    }
+    eventEngine()->addBroadcastReceiver(this);
 }
 
-AsterDataEngine::~AsterDataEngine() = default;
+AsterDataEngine::~AsterDataEngine()
+{
+    eventEngine()->removeBroadcastReceiver(this);
+}
 
 void AsterDataEngine::onOperationAborted()
 {
@@ -41,6 +51,38 @@ void AsterDataEngine::onOperationAborted()
     {
         setState(Aster::EngineState::Stopped);
     }
+}
+
+void AsterDataEngine::appStartEvent(AsterAppStartEvent* event)
+{
+    const std::int64_t accountId = event->config().activeAccountId();
+    m_database = drogon::app().getDbClient();
+    setState(Aster::EngineState::Running);
+    // 状态广播可能同步触发停止，返回后确认仍可提交账户查询。
+    if (isAvailable() && accountId != 0)
+    {
+        queryActiveAccount(accountId);
+    }
+}
+
+Aster::EngineState AsterDataEngine::state() const noexcept
+{
+    return m_state;
+}
+
+bool AsterDataEngine::isAvailable() const noexcept
+{
+    return m_state == Aster::EngineState::Running;
+}
+
+bool AsterDataEngine::isRunning() const noexcept
+{
+    return m_state != Aster::EngineState::Created && !isStopped();
+}
+
+bool AsterDataEngine::isStopped() const noexcept
+{
+    return m_state == Aster::EngineState::Stopped;
 }
 
 drogon::Task<bool> AsterDataEngine::saveExchanges(std::vector<AsterExchange> exchanges)
@@ -84,9 +126,7 @@ drogon::Task<bool> AsterDataEngine::saveExchanges(std::vector<AsterExchange> exc
             "ON CONFLICT (code) DO UPDATE SET name=EXCLUDED.name, short_name=EXCLUDED.short_name, "
             "country_code=EXCLUDED.country_code, country_name=EXCLUDED.country_name, timezone=EXCLUDED.timezone, "
             "website=EXCLUDED.website, address=EXCLUDED.address, phone=EXCLUDED.phone, email=EXCLUDED.email, description=EXCLUDED.description";
-        const Json::StreamWriterBuilder writer;
-        const std::string payload = Json::writeString(writer, rows);
-        co_await m_database->execSqlCoro(sql, payload);
+        co_await m_database->execSqlCoro(sql, Json::writeString(Json::StreamWriterBuilder(), rows));
         success = true;
     }
     catch (const std::exception&)
@@ -143,9 +183,7 @@ drogon::Task<std::vector<AsterExchange>> AsterDataEngine::queryExchanges(std::ve
             "SELECT code, name, short_name, country_code, country_name, timezone, website, address, phone, email, description "
             "FROM exchanges WHERE jsonb_array_length($1::jsonb)=0 OR code IN "
             "(SELECT jsonb_array_elements_text($1::jsonb)) ORDER BY code";
-        const Json::StreamWriterBuilder writer;
-        const std::string payload = Json::writeString(writer, values);
-        const drogon::orm::Result result = co_await m_database->execSqlCoro(sql, payload);
+        const drogon::orm::Result result = co_await m_database->execSqlCoro(sql, Json::writeString(Json::StreamWriterBuilder(), values));
         for (const drogon::orm::Row& row : result)
         {
             AsterExchange exchange(row["code"].as<std::string>());
@@ -216,15 +254,13 @@ drogon::Task<std::vector<AsterUser>> AsterDataEngine::queryUsers(std::vector<std
         {
             values.append(value);
         }
-        const Json::StreamWriterBuilder writer;
-        const std::string payload = Json::writeString(writer, values);
         const std::string sql =
             "SELECT \"id\", \"username\", \"display_name\", \"password_hash\", \"is_admin\", \"enabled\", \"email\", \"phone\", (EXTRACT(EPOCH "
             "FROM \"created_at\") * 1000000)::bigint AS \"created_at\", (EXTRACT(EPOCH FROM \"updated_at\") * 1000000)::bigint AS "
             "\"updated_at\", (EXTRACT(EPOCH FROM \"last_login_at\") * 1000000)::bigint AS \"last_login_at\", host(\"last_login_ip\") AS \"last_login_ip\" FROM users "
             "WHERE (jsonb_array_length($1::jsonb) = 0 OR \"username\" IN (SELECT value FROM jsonb_array_elements_text($1::jsonb) AS "
             "selected(value))) ORDER BY \"username\"";
-        const drogon::orm::Result result = co_await m_database->execSqlCoro(sql, payload);
+        const drogon::orm::Result result = co_await m_database->execSqlCoro(sql, Json::writeString(Json::StreamWriterBuilder(), values));
         for (const drogon::orm::Row& row : result)
         {
             AsterUser item(row["username"].as<std::string>());
@@ -306,8 +342,6 @@ drogon::Task<std::int64_t> AsterDataEngine::createUser(AsterUser user)
         row["last_login_at"] = user.lastLoginAt().isValid() ? Json::Value(user.lastLoginAt().toString(*utc) + "+00") : Json::Value();
         row["last_login_ip"] = user.lastLoginIp();
         rows.append(row);
-        const Json::StreamWriterBuilder writer;
-        const std::string payload = Json::writeString(writer, rows);
         const std::string sql =
             "INSERT INTO users (\"username\", \"display_name\", \"password_hash\", \"is_admin\", \"enabled\", \"email\", \"phone\", "
             "\"created_at\", \"updated_at\", \"last_login_at\", \"last_login_ip\") SELECT x.\"username\", x.\"display_name\", "
@@ -316,7 +350,7 @@ drogon::Task<std::int64_t> AsterDataEngine::createUser(AsterUser user)
             "NULLIF(x.\"last_login_ip\", '')::inet FROM jsonb_to_recordset($1::jsonb) AS x(\"username\" text, \"display_name\" text, "
             "\"password_hash\" text, \"is_admin\" boolean, \"enabled\" boolean, \"email\" text, \"phone\" text, \"created_at\" text, "
             "\"updated_at\" text, \"last_login_at\" text, \"last_login_ip\" text) RETURNING id";
-        const drogon::orm::Result result = co_await m_database->execSqlCoro(sql, payload);
+        const drogon::orm::Result result = co_await m_database->execSqlCoro(sql, Json::writeString(Json::StreamWriterBuilder(), rows));
         id = result[0]["id"].as<std::int64_t>();
     }
     catch (const std::exception&)
@@ -372,14 +406,12 @@ drogon::Task<bool> AsterDataEngine::updateUser(AsterUser user)
         row["email"] = user.email();
         row["phone"] = user.phone();
         rows.append(row);
-        const Json::StreamWriterBuilder writer;
-        const std::string payload = Json::writeString(writer, rows);
         const std::string sql =
             "UPDATE users AS target SET \"display_name\" = x.\"display_name\", \"is_admin\" = x.\"is_admin\", \"enabled\" = x.\"enabled\", "
             "\"email\" = NULLIF(x.\"email\", ''), \"phone\" = NULLIF(x.\"phone\", ''), updated_at = CURRENT_TIMESTAMP FROM "
             "jsonb_to_recordset($1::jsonb) AS x(\"id\" bigint, \"display_name\" text, \"is_admin\" boolean, \"enabled\" boolean, \"email\" "
             "text, \"phone\" text) WHERE target.\"id\" = x.\"id\"";
-        co_await m_database->execSqlCoro(sql, payload);
+        co_await m_database->execSqlCoro(sql, Json::writeString(Json::StreamWriterBuilder(), rows));
         success = true;
     }
     catch (const std::exception&)
@@ -431,12 +463,10 @@ drogon::Task<bool> AsterDataEngine::updateUserPasswordHash(AsterUser user)
         row["id"] = Json::Int64(user.id());
         row["password_hash"] = user.passwordHash();
         rows.append(row);
-        const Json::StreamWriterBuilder writer;
-        const std::string payload = Json::writeString(writer, rows);
         const std::string sql =
             "UPDATE users AS target SET \"password_hash\" = x.\"password_hash\", updated_at = CURRENT_TIMESTAMP FROM "
             "jsonb_to_recordset($1::jsonb) AS x(\"id\" bigint, \"password_hash\" text) WHERE target.\"id\" = x.\"id\"";
-        co_await m_database->execSqlCoro(sql, payload);
+        co_await m_database->execSqlCoro(sql, Json::writeString(Json::StreamWriterBuilder(), rows));
         success = true;
     }
     catch (const std::exception&)
@@ -490,13 +520,11 @@ drogon::Task<bool> AsterDataEngine::updateUserLogin(AsterUser user)
         row["last_login_at"] = user.lastLoginAt().isValid() ? Json::Value(user.lastLoginAt().toString(*utc) + "+00") : Json::Value();
         row["last_login_ip"] = user.lastLoginIp();
         rows.append(row);
-        const Json::StreamWriterBuilder writer;
-        const std::string payload = Json::writeString(writer, rows);
         const std::string sql =
             "UPDATE users AS target SET \"last_login_at\" = NULLIF(x.\"last_login_at\", '')::timestamptz, \"last_login_ip\" = "
             "NULLIF(x.\"last_login_ip\", '')::inet FROM jsonb_to_recordset($1::jsonb) AS x(\"id\" bigint, \"last_login_at\" text, "
             "\"last_login_ip\" text) WHERE target.\"id\" = x.\"id\"";
-        co_await m_database->execSqlCoro(sql, payload);
+        co_await m_database->execSqlCoro(sql, Json::writeString(Json::StreamWriterBuilder(), rows));
         success = true;
     }
     catch (const std::exception&)
@@ -549,14 +577,12 @@ drogon::Task<std::vector<AsterAccount>> AsterDataEngine::queryAccounts(std::vect
         {
             values.append(Json::Int64(value));
         }
-        const Json::StreamWriterBuilder writer;
-        const std::string payload = Json::writeString(writer, values);
         const std::string sql =
             "SELECT \"id\", \"name\", \"broker_code\", \"broker_name\", \"user_id\", \"investor_id\", \"account_id\", \"environment\", "
             "\"md_fronts\", \"td_fronts\", \"app_id\", \"product_info\", \"enabled\", \"description\" FROM accounts WHERE "
             "(jsonb_array_length($1::jsonb) = 0 OR \"id\" IN (SELECT value::bigint FROM jsonb_array_elements_text($1::jsonb) AS "
             "selected(value))) ORDER BY \"id\"";
-        const drogon::orm::Result result = co_await m_database->execSqlCoro(sql, payload);
+        const drogon::orm::Result result = co_await m_database->execSqlCoro(sql, Json::writeString(Json::StreamWriterBuilder(), values));
         for (const drogon::orm::Row& row : result)
         {
             AsterAccount item(row["environment"].as<std::string>(), row["broker_code"].as<std::string>(), row["user_id"].as<std::string>());
@@ -657,8 +683,6 @@ drogon::Task<std::int64_t> AsterDataEngine::createAccount(AsterAccount account)
         row["enabled"] = account.isEnabled();
         row["description"] = account.description();
         rows.append(row);
-        const Json::StreamWriterBuilder writer;
-        const std::string payload = Json::writeString(writer, rows);
         const std::string sql =
             "INSERT INTO accounts (\"name\", \"broker_code\", \"broker_name\", \"user_id\", \"investor_id\", \"account_id\", \"environment\", "
             "\"md_fronts\", \"td_fronts\", \"app_id\", \"product_info\", \"enabled\", \"description\") SELECT x.\"name\", x.\"broker_code\", "
@@ -668,7 +692,7 @@ drogon::Task<std::int64_t> AsterDataEngine::createAccount(AsterAccount account)
             "jsonb_to_recordset($1::jsonb) AS x(\"name\" text, \"broker_code\" text, \"broker_name\" text, \"user_id\" text, "
             "\"investor_id\" text, \"account_id\" text, \"environment\" text, \"md_fronts\" jsonb, \"td_fronts\" jsonb, \"app_id\" text, "
             "\"product_info\" text, \"enabled\" boolean, \"description\" text) RETURNING id";
-        const drogon::orm::Result result = co_await m_database->execSqlCoro(sql, payload);
+        const drogon::orm::Result result = co_await m_database->execSqlCoro(sql, Json::writeString(Json::StreamWriterBuilder(), rows));
         id = result[0]["id"].as<std::int64_t>();
     }
     catch (const std::exception&)
@@ -737,8 +761,6 @@ drogon::Task<bool> AsterDataEngine::updateAccount(AsterAccount account)
         row["enabled"] = account.isEnabled();
         row["description"] = account.description();
         rows.append(row);
-        const Json::StreamWriterBuilder writer;
-        const std::string payload = Json::writeString(writer, rows);
         const std::string sql =
             "UPDATE accounts AS target SET \"name\" = x.\"name\", \"broker_name\" = NULLIF(x.\"broker_name\", ''), \"investor_id\" = "
             "NULLIF(x.\"investor_id\", ''), \"account_id\" = NULLIF(x.\"account_id\", ''), \"md_fronts\" = ARRAY(SELECT "
@@ -747,7 +769,7 @@ drogon::Task<bool> AsterDataEngine::updateAccount(AsterAccount account)
             "\"description\" = NULLIF(x.\"description\", '') FROM jsonb_to_recordset($1::jsonb) AS x(\"id\" bigint, \"name\" text, "
             "\"broker_name\" text, \"investor_id\" text, \"account_id\" text, \"md_fronts\" jsonb, \"td_fronts\" jsonb, \"app_id\" text, "
             "\"product_info\" text, \"enabled\" boolean, \"description\" text) WHERE target.\"id\" = x.\"id\"";
-        co_await m_database->execSqlCoro(sql, payload);
+        co_await m_database->execSqlCoro(sql, Json::writeString(Json::StreamWriterBuilder(), rows));
         success = true;
     }
     catch (const std::exception&)
@@ -825,8 +847,6 @@ drogon::Task<bool> AsterDataEngine::saveProducts(std::vector<AsterProduct> produ
             row["delivery_method"] = item.deliveryMethod();
             rows.append(row);
         }
-        const Json::StreamWriterBuilder writer;
-        const std::string payload = Json::writeString(writer, rows);
         const std::string sql =
             "INSERT INTO products (\"exchange_code\", \"code\", \"exchange_symbol\", \"name\", \"type\", \"category\", \"multiplier\", "
             "\"price_tick\", \"unit\", \"quote_unit\", \"currency\", \"min_market_volume\", \"max_market_volume\", \"min_limit_volume\", "
@@ -853,7 +873,7 @@ drogon::Task<bool> AsterDataEngine::saveProducts(std::vector<AsterProduct> produ
             "\"origin\" = EXCLUDED.\"origin\", \"uses\" = EXCLUDED.\"uses\", \"seasonality\" = EXCLUDED.\"seasonality\", \"delivery_unit\" = "
             "EXCLUDED.\"delivery_unit\", \"delivery_standard\" = EXCLUDED.\"delivery_standard\", \"delivery_method\" = "
             "EXCLUDED.\"delivery_method\"";
-        co_await m_database->execSqlCoro(sql, payload);
+        co_await m_database->execSqlCoro(sql, Json::writeString(Json::StreamWriterBuilder(), rows));
         success = true;
     }
     catch (const std::exception&)
@@ -1022,8 +1042,6 @@ drogon::Task<bool> AsterDataEngine::saveInstruments(std::vector<AsterInstrument>
             row["combination_type"] = item.combinationType();
             rows.append(row);
         }
-        const Json::StreamWriterBuilder writer;
-        const std::string payload = Json::writeString(writer, rows);
         const std::string sql =
             "INSERT INTO instruments (\"exchange_code\", \"product_code\", \"code\", \"native_code\", \"name\", \"type\", \"delivery_year\", "
             "\"delivery_month\", \"multiplier\", \"price_tick\", \"min_market_volume\", \"max_market_volume\", \"min_limit_volume\", "
@@ -1057,7 +1075,7 @@ drogon::Task<bool> AsterDataEngine::saveInstruments(std::vector<AsterInstrument>
             "\"max_margin_side\" = EXCLUDED.\"max_margin_side\", \"underlying_code\" = EXCLUDED.\"underlying_code\", \"strike_price\" = "
             "EXCLUDED.\"strike_price\", \"option_type\" = EXCLUDED.\"option_type\", \"underlying_multiplier\" = "
             "EXCLUDED.\"underlying_multiplier\", \"combination_type\" = EXCLUDED.\"combination_type\"";
-        co_await m_database->execSqlCoro(sql, payload);
+        co_await m_database->execSqlCoro(sql, Json::writeString(Json::StreamWriterBuilder(), rows));
         success = true;
     }
     catch (const std::exception&)
@@ -1220,8 +1238,6 @@ drogon::Task<bool> AsterDataEngine::saveTradingDays(std::vector<AsterTradingDay>
             row["day_close"] = item.dayClose().isValid() ? Json::Value(item.dayClose().toString(*utc) + "+00") : Json::Value();
             rows.append(row);
         }
-        const Json::StreamWriterBuilder writer;
-        const std::string payload = Json::writeString(writer, rows);
         const std::string sql =
             "INSERT INTO calendars (\"exchange_code\", \"product_code\", \"calendar_date\", \"is_trading_day\", \"night_auction_start\", "
             "\"night_auction_match\", \"night_open\", \"night_close\", \"day_auction_start\", \"day_auction_match\", \"morning_open\", "
@@ -1243,7 +1259,7 @@ drogon::Task<bool> AsterDataEngine::saveTradingDays(std::vector<AsterTradingDay>
             "EXCLUDED.\"morning_open\", \"morning_break_start\" = EXCLUDED.\"morning_break_start\", \"morning_break_end\" = "
             "EXCLUDED.\"morning_break_end\", \"lunch_start\" = EXCLUDED.\"lunch_start\", \"afternoon_open\" = EXCLUDED.\"afternoon_open\", "
             "\"day_close\" = EXCLUDED.\"day_close\"";
-        co_await m_database->execSqlCoro(sql, payload);
+        co_await m_database->execSqlCoro(sql, Json::writeString(Json::StreamWriterBuilder(), rows));
         success = true;
     }
     catch (const std::exception&)
@@ -1291,8 +1307,6 @@ drogon::Task<std::vector<AsterTradingDay>> AsterDataEngine::queryTradingDays(Ast
     ++m_pendingOperations;
     try
     {
-        const std::string first = query.firstDay().toString();
-        const std::string last = query.lastDay().toString();
         const std::string daysSql =
             "SELECT \"exchange_code\", \"product_code\", to_char(\"calendar_date\", 'YYYY-MM-DD') AS \"calendar_date\", \"is_trading_day\", "
             "(EXTRACT(EPOCH FROM \"night_auction_start\") * 1000000)::bigint AS \"night_auction_start\", (EXTRACT(EPOCH FROM "
@@ -1307,7 +1321,7 @@ drogon::Task<std::vector<AsterTradingDay>> AsterDataEngine::queryTradingDays(Ast
             "calendars WHERE exchange_code = $1 AND product_code = $2 AND (NULLIF($3, '')::date IS NULL OR calendar_date >= "
             "NULLIF($3, '')::date) AND (NULLIF($4, '')::date IS NULL OR calendar_date <= NULLIF($4, '')::date) ORDER BY "
             "exchange_code, product_code, calendar_date";
-        const drogon::orm::Result daysResult = co_await m_database->execSqlCoro(daysSql, query.exchangeCode(), query.productCode(), first, last);
+        const drogon::orm::Result daysResult = co_await m_database->execSqlCoro(daysSql, query.exchangeCode(), query.productCode(), query.firstDay().toString(), query.lastDay().toString());
         for (const drogon::orm::Row& row : daysResult)
         {
             AsterTradingDay item(row["exchange_code"].as<std::string>(), row["product_code"].as<std::string>(), AsterDate::fromString(row["calendar_date"].as<std::string>()), row["is_trading_day"].as<bool>());
@@ -1382,12 +1396,10 @@ drogon::Task<bool> AsterDataEngine::createInterval(AsterInterval interval)
         row["unit"] = units.at(static_cast<std::size_t>(interval.unit()));
         row["multiplier"] = interval.multiplier();
         rows.append(row);
-        const Json::StreamWriterBuilder writer;
-        const std::string payload = Json::writeString(writer, rows);
         const std::string sql =
             "INSERT INTO periods (\"code\", \"name\", \"unit\", \"multiplier\") SELECT x.\"code\", x.\"name\", x.\"unit\", x.\"multiplier\" FROM "
             "jsonb_to_recordset($1::jsonb) AS x(\"code\" text, \"name\" text, \"unit\" text, \"multiplier\" integer)";
-        co_await m_database->execSqlCoro(sql, payload);
+        co_await m_database->execSqlCoro(sql, Json::writeString(Json::StreamWriterBuilder(), rows));
         success = true;
     }
     catch (const std::exception&)
@@ -1439,12 +1451,10 @@ drogon::Task<bool> AsterDataEngine::updateIntervalName(AsterInterval interval)
         row["code"] = interval.code();
         row["name"] = interval.name();
         rows.append(row);
-        const Json::StreamWriterBuilder writer;
-        const std::string payload = Json::writeString(writer, rows);
         const std::string sql =
             "UPDATE periods AS target SET \"name\" = x.\"name\" FROM jsonb_to_recordset($1::jsonb) AS x(\"code\" text, \"name\" text) "
             "WHERE target.\"code\" = x.\"code\"";
-        co_await m_database->execSqlCoro(sql, payload);
+        co_await m_database->execSqlCoro(sql, Json::writeString(Json::StreamWriterBuilder(), rows));
         success = true;
     }
     catch (const std::exception&)
@@ -1603,8 +1613,6 @@ drogon::Task<bool> AsterDataEngine::saveTicks(std::vector<AsterTick> ticks)
             row["ask_volume5"] = item.orderBook().ask5().volume();
             rows.append(row);
         }
-        const Json::StreamWriterBuilder writer;
-        const std::string payload = Json::writeString(writer, rows);
         const std::string sql =
             "INSERT INTO ticks (\"exchange_code\", \"instrument_code\", \"trading_day\", \"action_day\", \"time\", \"received_at\", "
             "\"last_price\", \"pre_settlement_price\", \"pre_close_price\", \"pre_open_interest\", \"open_price\", \"highest_price\", "
@@ -1632,7 +1640,7 @@ drogon::Task<bool> AsterDataEngine::saveTicks(std::vector<AsterTick> ticks)
             "\"ask_volume2\" integer, \"bid_price3\" numeric, \"bid_volume3\" integer, \"ask_price3\" numeric, \"ask_volume3\" integer, "
             "\"bid_price4\" numeric, \"bid_volume4\" integer, \"ask_price4\" numeric, \"ask_volume4\" integer, \"bid_price5\" numeric, "
             "\"bid_volume5\" integer, \"ask_price5\" numeric, \"ask_volume5\" integer)";
-        co_await m_database->execSqlCoro(sql, payload);
+        co_await m_database->execSqlCoro(sql, Json::writeString(Json::StreamWriterBuilder(), rows));
         success = true;
     }
     catch (const std::exception&)
@@ -1806,8 +1814,6 @@ drogon::Task<bool> AsterDataEngine::saveBars(std::vector<AsterBar> bars)
             row["is_closed"] = item.isClosed();
             rows.append(row);
         }
-        const Json::StreamWriterBuilder writer;
-        const std::string payload = Json::writeString(writer, rows);
         const std::string sql =
             "INSERT INTO bars (\"exchange_code\", \"instrument_code\", \"period_code\", \"begin_time\", \"end_time\", \"trading_day\", "
             "\"open\", \"high\", \"low\", \"close\", \"volume\", \"turnover\", \"open_interest\", \"is_closed\") SELECT x.\"exchange_code\", "
@@ -1821,7 +1827,7 @@ drogon::Task<bool> AsterDataEngine::saveBars(std::vector<AsterBar> bars)
             "EXCLUDED.\"high\", \"low\" = EXCLUDED.\"low\", \"close\" = EXCLUDED.\"close\", \"volume\" = EXCLUDED.\"volume\", \"turnover\" = "
             "EXCLUDED.\"turnover\", \"open_interest\" = EXCLUDED.\"open_interest\", \"is_closed\" = EXCLUDED.\"is_closed\" WHERE NOT "
             "bars.is_closed";
-        co_await m_database->execSqlCoro(sql, payload);
+        co_await m_database->execSqlCoro(sql, Json::writeString(Json::StreamWriterBuilder(), rows));
         success = true;
     }
     catch (const std::exception&)
@@ -1958,8 +1964,6 @@ drogon::Task<bool> AsterDataEngine::saveMainContractMappings(std::vector<AsterMa
             row["to_price"] = std::isnan(item.toPrice()) ? Json::Value() : Json::Value(item.toPrice());
             rows.append(row);
         }
-        const Json::StreamWriterBuilder writer;
-        const std::string payload = Json::writeString(writer, rows);
         const std::string sql =
             "INSERT INTO main_contracts (\"exchange_code\", \"product_code\", \"trading_day\", \"from_code\", \"to_code\", \"from_price\", "
             "\"to_price\") SELECT x.\"exchange_code\", x.\"product_code\", NULLIF(x.\"trading_day\", '')::date, NULLIF(x.\"from_code\", "
@@ -1967,7 +1971,7 @@ drogon::Task<bool> AsterDataEngine::saveMainContractMappings(std::vector<AsterMa
             "\"product_code\" text, \"trading_day\" text, \"from_code\" text, \"to_code\" text, \"from_price\" numeric, \"to_price\" numeric) "
             "ON CONFLICT (\"exchange_code\", \"product_code\", \"trading_day\") DO UPDATE SET \"from_code\" = EXCLUDED.\"from_code\", "
             "\"to_code\" = EXCLUDED.\"to_code\", \"from_price\" = EXCLUDED.\"from_price\", \"to_price\" = EXCLUDED.\"to_price\"";
-        co_await m_database->execSqlCoro(sql, payload);
+        co_await m_database->execSqlCoro(sql, Json::writeString(Json::StreamWriterBuilder(), rows));
         success = true;
     }
     catch (const std::exception&)
@@ -2015,14 +2019,12 @@ drogon::Task<std::vector<AsterMainContractMapping>> AsterDataEngine::queryMainCo
     ++m_pendingOperations;
     try
     {
-        const std::string first = query.firstDay().toString();
-        const std::string last = query.lastDay().toString();
         const std::string sql =
             "SELECT \"exchange_code\", \"product_code\", to_char(\"trading_day\", 'YYYY-MM-DD') AS \"trading_day\", \"from_code\", "
             "\"to_code\", \"from_price\", \"to_price\" FROM main_contracts WHERE exchange_code = $1 AND product_code = $2 AND "
             "(NULLIF($3, '')::date IS NULL OR \"trading_day\" >= NULLIF($3, '')::date) AND (NULLIF($4, '')::date IS NULL OR "
             "\"trading_day\" <= NULLIF($4, '')::date) ORDER BY \"trading_day\"";
-        const drogon::orm::Result result = co_await m_database->execSqlCoro(sql, query.exchangeCode(), query.productCode(), first, last);
+        const drogon::orm::Result result = co_await m_database->execSqlCoro(sql, query.exchangeCode(), query.productCode(), query.firstDay().toString(), query.lastDay().toString());
         for (const drogon::orm::Row& row : result)
         {
             AsterMainContractMapping item(row["exchange_code"].as<std::string>(), row["product_code"].as<std::string>());
@@ -2121,8 +2123,6 @@ drogon::Task<bool> AsterDataEngine::saveOrders(std::vector<AsterOrder> orders)
             row["received_at"] = item.receivedAt().toString(*utc) + "+00";
             rows.append(row);
         }
-        const Json::StreamWriterBuilder writer;
-        const std::string payload = Json::writeString(writer, rows);
         const std::string sql =
             "WITH incoming AS MATERIALIZED (SELECT x.\"id\" AS \"id\", x.\"account_id\" AS \"account_id\", x.\"exchange_code\" AS "
             "\"exchange_code\", x.\"instrument_code\" AS \"instrument_code\", NULLIF(x.\"trading_day\", '')::date AS \"trading_day\", "
@@ -2173,7 +2173,7 @@ drogon::Task<bool> AsterDataEngine::saveOrders(std::vector<AsterOrder> orders)
             "x.trading_day AND target.front_id = x.front_id AND target.session_id = x.session_id AND target.order_ref = "
             "x.order_ref))) RETURNING id) SELECT (SELECT count(*) FROM updated) + (SELECT count(*) FROM inserted) AS "
             "affected_rows";
-        co_await m_database->execSqlCoro(sql, payload);
+        co_await m_database->execSqlCoro(sql, Json::writeString(Json::StreamWriterBuilder(), rows));
         success = true;
     }
     catch (const std::exception&)
@@ -2221,8 +2221,6 @@ drogon::Task<std::vector<AsterOrder>> AsterDataEngine::queryOrders(AsterOrderQue
     ++m_pendingOperations;
     try
     {
-        const std::string first = query.firstDay().toString();
-        const std::string last = query.lastDay().toString();
         const std::string sql =
             "SELECT \"id\", \"account_id\", \"exchange_code\", \"instrument_code\", to_char(\"trading_day\", 'YYYY-MM-DD') AS "
             "\"trading_day\", \"front_id\", \"session_id\", \"order_ref\", \"order_sys_id\", \"order_local_id\", \"source\", \"reference\", "
@@ -2233,7 +2231,7 @@ drogon::Task<std::vector<AsterOrder>> AsterDataEngine::queryOrders(AsterOrderQue
             "\"cancel_time\", (EXTRACT(EPOCH FROM \"received_at\") * 1000000)::bigint AS \"received_at\" FROM orders WHERE account_id = "
             "$1 AND (NULLIF($2, '')::date IS NULL OR \"trading_day\" >= NULLIF($2, '')::date) AND (NULLIF($3, '')::date IS NULL OR "
             "\"trading_day\" <= NULLIF($3, '')::date) ORDER BY \"trading_day\", id LIMIT $4 OFFSET $5";
-        const drogon::orm::Result result = co_await m_database->execSqlCoro(sql, query.accountId(), first, last, static_cast<std::int64_t>(query.limit()), static_cast<std::int64_t>(query.offset()));
+        const drogon::orm::Result result = co_await m_database->execSqlCoro(sql, query.accountId(), query.firstDay().toString(), query.lastDay().toString(), static_cast<std::int64_t>(query.limit()), static_cast<std::int64_t>(query.offset()));
         for (const drogon::orm::Row& row : result)
         {
             AsterOrder item(row["account_id"].as<std::int64_t>(), row["exchange_code"].as<std::string>(), row["instrument_code"].as<std::string>());
@@ -2343,8 +2341,6 @@ drogon::Task<bool> AsterDataEngine::saveTrades(std::vector<AsterTrade> trades)
             row["received_at"] = item.receivedAt().toString(*utc) + "+00";
             rows.append(row);
         }
-        const Json::StreamWriterBuilder writer;
-        const std::string payload = Json::writeString(writer, rows);
         const std::string sql =
             "INSERT INTO trades (\"account_id\", \"order_id\", \"exchange_code\", \"instrument_code\", \"trading_day\", \"trade_id\", "
             "\"order_sys_id\", \"order_ref\", \"order_local_id\", \"direction\", \"offset\", \"hedge\", \"price\", \"volume\", \"trade_date\", "
@@ -2358,7 +2354,7 @@ drogon::Task<bool> AsterDataEngine::saveTrades(std::vector<AsterTrade> trades)
             "\"hedge\" text, \"price\" numeric, \"volume\" integer, \"trade_date\" text, \"trade_time\" text, \"trade_type\" text, "
             "\"price_source\" text, \"received_at\" text) ON CONFLICT (\"account_id\", \"trading_day\", \"exchange_code\", \"trade_id\", "
             "\"direction\") DO NOTHING";
-        co_await m_database->execSqlCoro(sql, payload);
+        co_await m_database->execSqlCoro(sql, Json::writeString(Json::StreamWriterBuilder(), rows));
         success = true;
     }
     catch (const std::exception&)
@@ -2406,8 +2402,6 @@ drogon::Task<std::vector<AsterTrade>> AsterDataEngine::queryTrades(AsterTradeQue
     ++m_pendingOperations;
     try
     {
-        const std::string first = query.firstDay().toString();
-        const std::string last = query.lastDay().toString();
         const std::string sql =
             "SELECT \"id\", \"account_id\", \"order_id\", \"exchange_code\", \"instrument_code\", to_char(\"trading_day\", 'YYYY-MM-DD') AS "
             "\"trading_day\", \"trade_id\", \"order_sys_id\", \"order_ref\", \"order_local_id\", \"direction\", \"offset\", \"hedge\", \"price\", "
@@ -2415,7 +2409,7 @@ drogon::Task<std::vector<AsterTrade>> AsterDataEngine::queryTrades(AsterTradeQue
             "\"trade_type\", \"price_source\", (EXTRACT(EPOCH FROM \"received_at\") * 1000000)::bigint AS \"received_at\" FROM trades "
             "WHERE account_id = $1 AND (NULLIF($2, '')::date IS NULL OR \"trading_day\" >= NULLIF($2, '')::date) AND (NULLIF($3, "
             "'')::date IS NULL OR \"trading_day\" <= NULLIF($3, '')::date) ORDER BY \"trading_day\", id LIMIT $4 OFFSET $5";
-        const drogon::orm::Result result = co_await m_database->execSqlCoro(sql, query.accountId(), first, last, static_cast<std::int64_t>(query.limit()), static_cast<std::int64_t>(query.offset()));
+        const drogon::orm::Result result = co_await m_database->execSqlCoro(sql, query.accountId(), query.firstDay().toString(), query.lastDay().toString(), static_cast<std::int64_t>(query.limit()), static_cast<std::int64_t>(query.offset()));
         for (const drogon::orm::Row& row : result)
         {
             AsterTrade item(row["account_id"].as<std::int64_t>(), row["exchange_code"].as<std::string>(), row["instrument_code"].as<std::string>());
@@ -2518,8 +2512,6 @@ drogon::Task<bool> AsterDataEngine::savePositionSnapshots(std::vector<AsterPosit
             row["settlement_price"] = std::isnan(item.settlementPrice()) ? Json::Value() : Json::Value(item.settlementPrice());
             rows.append(row);
         }
-        const Json::StreamWriterBuilder writer;
-        const std::string payload = Json::writeString(writer, rows);
         const std::string sql =
             "INSERT INTO position_snapshots (\"account_id\", \"exchange_code\", \"instrument_code\", \"trading_day\", \"snapshot_at\", "
             "\"direction\", \"hedge\", \"position_date\", \"position\", \"today_position\", \"yd_position\", \"long_frozen\", \"short_frozen\", "
@@ -2543,7 +2535,7 @@ drogon::Task<bool> AsterDataEngine::savePositionSnapshots(std::vector<AsterPosit
             "EXCLUDED.\"open_cost\", \"margin\" = EXCLUDED.\"margin\", \"frozen_margin\" = EXCLUDED.\"frozen_margin\", \"commission\" = "
             "EXCLUDED.\"commission\", \"close_profit\" = EXCLUDED.\"close_profit\", \"position_profit\" = EXCLUDED.\"position_profit\", "
             "\"pre_settlement_price\" = EXCLUDED.\"pre_settlement_price\", \"settlement_price\" = EXCLUDED.\"settlement_price\"";
-        co_await m_database->execSqlCoro(sql, payload);
+        co_await m_database->execSqlCoro(sql, Json::writeString(Json::StreamWriterBuilder(), rows));
         success = true;
     }
     catch (const std::exception&)
@@ -2711,8 +2703,6 @@ drogon::Task<bool> AsterDataEngine::saveFundSnapshots(std::vector<AsterFundSnaps
             row["reserve"] = std::isnan(item.reserve()) ? Json::Value() : Json::Value(item.reserve());
             rows.append(row);
         }
-        const Json::StreamWriterBuilder writer;
-        const std::string payload = Json::writeString(writer, rows);
         const std::string sql =
             "INSERT INTO fund_snapshots (\"account_id\", \"trading_day\", \"settlement_id\", \"currency\", \"biz_type\", \"snapshot_at\", "
             "\"pre_balance\", \"pre_margin\", \"balance\", \"available\", \"withdraw_quota\", \"margin\", \"exchange_margin\", "
@@ -2736,7 +2726,7 @@ drogon::Task<bool> AsterDataEngine::saveFundSnapshots(std::vector<AsterFundSnaps
             "EXCLUDED.\"frozen_commission\", \"commission\" = EXCLUDED.\"commission\", \"close_profit\" = EXCLUDED.\"close_profit\", "
             "\"position_profit\" = EXCLUDED.\"position_profit\", \"deposit\" = EXCLUDED.\"deposit\", \"withdraw\" = EXCLUDED.\"withdraw\", "
             "\"cash_in\" = EXCLUDED.\"cash_in\", \"interest\" = EXCLUDED.\"interest\", \"reserve\" = EXCLUDED.\"reserve\"";
-        co_await m_database->execSqlCoro(sql, payload);
+        co_await m_database->execSqlCoro(sql, Json::writeString(Json::StreamWriterBuilder(), rows));
         success = true;
     }
     catch (const std::exception&)
@@ -2873,10 +2863,9 @@ drogon::Task<bool> AsterDataEngine::clearTicks(AsterDate tradingDay)
     ++m_pendingOperations;
     try
     {
-        const std::string day = tradingDay.toString();
         const std::string sql =
             "DELETE FROM ticks WHERE trading_day = $1::date";
-        co_await m_database->execSqlCoro(sql, day);
+        co_await m_database->execSqlCoro(sql, tradingDay.toString());
         success = true;
     }
     catch (const std::exception&)
@@ -2984,15 +2973,13 @@ drogon::Task<bool> AsterDataEngine::saveSettlement(AsterSettlement settlement)
         row["content"] = settlement.content();
         row["received_at"] = settlement.receivedAt().toString(*utc) + "+00";
         rows.append(row);
-        const Json::StreamWriterBuilder writer;
-        const std::string payload = Json::writeString(writer, rows);
         const std::string sql =
             "INSERT INTO settlements (\"account_id\", \"trading_day\", \"settlement_id\", \"currency\", \"content\", \"received_at\") SELECT "
             "x.\"account_id\", NULLIF(x.\"trading_day\", '')::date, x.\"settlement_id\", x.\"currency\", x.\"content\", "
             "NULLIF(x.\"received_at\", '')::timestamptz(6) FROM jsonb_to_recordset($1::jsonb) AS x(\"account_id\" bigint, "
             "\"trading_day\" text, \"settlement_id\" integer, \"currency\" text, \"content\" text, \"received_at\" text) ON CONFLICT "
             "(\"account_id\", \"trading_day\", \"currency\", \"settlement_id\") DO NOTHING";
-        co_await m_database->execSqlCoro(sql, payload);
+        co_await m_database->execSqlCoro(sql, Json::writeString(Json::StreamWriterBuilder(), rows));
         success = true;
     }
     catch (const std::exception&)
@@ -3040,8 +3027,6 @@ drogon::Task<std::vector<AsterSettlement>> AsterDataEngine::querySettlements(Ast
     ++m_pendingOperations;
     try
     {
-        const std::string first = query.firstDay().toString();
-        const std::string last = query.lastDay().toString();
         const std::string sql =
             "SELECT \"id\", \"account_id\", to_char(\"trading_day\", 'YYYY-MM-DD') AS \"trading_day\", \"settlement_id\", \"currency\", "
             "\"content\", (EXTRACT(EPOCH FROM \"received_at\") * 1000000)::bigint AS \"received_at\", to_char(\"confirm_date\", "
@@ -3049,7 +3034,7 @@ drogon::Task<std::vector<AsterSettlement>> AsterDataEngine::querySettlements(Ast
             "account_id = $1 AND ($2 = '' OR currency = $2) AND (NULLIF($3, '')::date IS NULL OR \"trading_day\" >= NULLIF($3, "
             "'')::date) AND (NULLIF($4, '')::date IS NULL OR \"trading_day\" <= NULLIF($4, '')::date) ORDER BY \"trading_day\", id "
             "LIMIT $5 OFFSET $6";
-        const drogon::orm::Result result = co_await m_database->execSqlCoro(sql, query.accountId(), query.currency(), first, last, static_cast<std::int64_t>(query.limit()), static_cast<std::int64_t>(query.offset()));
+        const drogon::orm::Result result = co_await m_database->execSqlCoro(sql, query.accountId(), query.currency(), query.firstDay().toString(), query.lastDay().toString(), static_cast<std::int64_t>(query.limit()), static_cast<std::int64_t>(query.offset()));
         for (const drogon::orm::Row& row : result)
         {
             AsterSettlement item(row["account_id"].as<std::int64_t>(), row["currency"].as<std::string>());
@@ -3119,15 +3104,13 @@ drogon::Task<bool> AsterDataEngine::updateSettlementConfirmation(AsterSettlement
         row["confirm_date"] = settlement.confirmDate().toString();
         row["confirm_time"] = settlement.confirmTime().toString();
         rows.append(row);
-        const Json::StreamWriterBuilder writer;
-        const std::string payload = Json::writeString(writer, rows);
         const std::string sql =
             "UPDATE settlements AS target SET \"confirm_date\" = NULLIF(x.\"confirm_date\", '')::date, \"confirm_time\" = "
             "NULLIF(x.\"confirm_time\", '')::time(0) FROM jsonb_to_recordset($1::jsonb) AS x(\"account_id\" bigint, \"trading_day\" "
             "text, \"currency\" text, \"settlement_id\" integer, \"confirm_date\" text, \"confirm_time\" text) WHERE target.\"account_id\" "
             "= x.\"account_id\" AND target.\"trading_day\" = NULLIF(x.\"trading_day\", '')::date AND target.\"currency\" = x.\"currency\" "
             "AND target.\"settlement_id\" = x.\"settlement_id\"";
-        co_await m_database->execSqlCoro(sql, payload);
+        co_await m_database->execSqlCoro(sql, Json::writeString(Json::StreamWriterBuilder(), rows));
         success = true;
     }
     catch (const std::exception&)
@@ -3159,44 +3142,140 @@ drogon::Task<bool> AsterDataEngine::updateSettlementConfirmation(AsterSettlement
     co_return success;
 }
 
-void AsterDataEngine::refreshState()
+void AsterDataEngine::setState(Aster::EngineState state, const AsterError& error)
 {
-    const bool available = m_database && m_database->hasAvailableConnections();
-    setState(available ? Aster::EngineState::Available : Aster::EngineState::Unavailable);
-}
-
-void AsterDataEngine::systemStartEvent(AsterSystemStartEvent*)
-{
-    m_database = drogon::app().getDbClient();
-    m_stateTimerId = startTimer(std::chrono::seconds(1));
-    if (m_stateTimerId == trantor::InvalidTimerId)
+    if (!threadData()->isCurrentThread())
     {
-        setState(Aster::EngineState::Unavailable);
-        error("无法启动数据引擎状态刷新定时器");
+        throw std::logic_error("请在引擎所属线程更新状态");
+    }
+    if (m_state == state)
+    {
         return;
     }
-    refreshState();
+
+    bool allowed = false;
+    switch (state)
+    {
+    case Aster::EngineState::Created:
+    case Aster::EngineState::Available:
+    case Aster::EngineState::Unavailable:
+        break;
+    case Aster::EngineState::Starting:
+        allowed = m_state == Aster::EngineState::Created || isStopped();
+        break;
+    case Aster::EngineState::Running:
+        allowed = m_state == Aster::EngineState::Starting;
+        break;
+    case Aster::EngineState::Stopping:
+        allowed = isRunning();
+        break;
+    case Aster::EngineState::Stopped:
+        allowed = m_state == Aster::EngineState::Created || m_state == Aster::EngineState::Stopping;
+        break;
+    }
+    if (!allowed)
+    {
+        throw std::logic_error("引擎生命周期状态转换非法");
+    }
+
+    AsterEngineStateChangeEvent change(Aster::EngineType::Data, state, error);
+    m_state = state;
+    eventEngine()->broadcastEvent(&change);
 }
 
-void AsterDataEngine::systemStopEvent(AsterSystemStopEvent*)
+void AsterDataEngine::error(const std::string& message) const
 {
-    if (m_stateTimerId != trantor::InvalidTimerId)
+    AsterSystemMessageEvent event(AsterSystemMessageEvent::Level::Error, message);
+    eventEngine()->broadcastEvent(&event);
+}
+
+drogon::AsyncTask AsterDataEngine::queryActiveAccount(std::int64_t accountId)
+{
+    ++m_pendingOperations;
+    std::vector<AsterAccount> accounts;
+    bool queried = false;
+    try
     {
-        killTimer(m_stateTimerId);
-        m_stateTimerId = trantor::InvalidTimerId;
+        accounts = co_await queryAccounts(std::vector<std::int64_t>{accountId});
+        queried = true;
     }
-    if (m_pendingOperations.load() == 0)
+    catch (const std::exception&)
+    {
+        // queryAccounts 已发布错误并切回主循环，本次启动不自动重试。
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+
+    try
+    {
+        if (queried && isAvailable())
+        {
+            if (accounts.empty())
+            {
+                error("当前选用账户不存在，账户编号：" + std::to_string(accountId));
+            }
+            else if (!accounts.front().isEnabled())
+            {
+                error("当前选用账户未启用，账户编号：" + std::to_string(accountId));
+            }
+            else
+            {
+                AsterAccountChangedEvent changed(accounts.front());
+                eventEngine()->broadcastEvent(&changed);
+            }
+        }
+    }
+    catch (...)
+    {
+        onOperationAborted();
+        throw;
+    }
+    if (--m_pendingOperations == 0 && state() == Aster::EngineState::Stopping)
     {
         setState(Aster::EngineState::Stopped);
     }
 }
 
-void AsterDataEngine::timerEvent(AsterTimerEvent* event)
+bool AsterDataEngine::event(AsterEvent* event)
 {
-    if (m_stateTimerId != trantor::InvalidTimerId && event->timerId() == m_stateTimerId)
+    switch (event->type())
     {
-        refreshState();
-        return;
+    case Aster::EventType::AppStart:
+    {
+        if (!isRunning())
+        {
+            setState(Aster::EngineState::Starting);
+            // 同步状态广播期间可能已经收到停止请求。
+            if (m_state == Aster::EngineState::Starting)
+            {
+                appStartEvent(static_cast<AsterAppStartEvent*>(event));
+            }
+        }
+        return true;
     }
-    AsterEngine::timerEvent(event);
+    case Aster::EventType::AppStop:
+    {
+        if (m_state == Aster::EngineState::Created)
+        {
+            setState(Aster::EngineState::Stopped);
+        }
+        else if (m_state != Aster::EngineState::Stopping && !isStopped())
+        {
+            setState(Aster::EngineState::Stopping);
+            if (m_state == Aster::EngineState::Stopping)
+            {
+                if (m_pendingOperations.load() == 0)
+                {
+                    setState(Aster::EngineState::Stopped);
+                }
+            }
+        }
+        return true;
+    }
+    default:
+        return AsterObject::event(event);
+    }
 }

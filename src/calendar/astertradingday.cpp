@@ -1,42 +1,42 @@
 #include "astertradingday.h"
 
 AsterTradingDay::AsterTradingDay()
-    : m_exchangeCode(),
-      m_productCode(),
-      m_calendarDate(),
-      m_tradingDay(false),
-      m_nightAuctionStart(),
-      m_nightAuctionMatch(),
-      m_nightOpen(),
-      m_nightClose(),
-      m_dayAuctionStart(),
-      m_dayAuctionMatch(),
-      m_morningOpen(),
-      m_morningBreakStart(),
-      m_morningBreakEnd(),
-      m_lunchStart(),
-      m_afternoonOpen(),
-      m_dayClose()
+    : m_exchangeCode()
+    , m_productCode()
+    , m_calendarDate()
+    , m_tradingDay(false)
+    , m_nightAuctionStart()
+    , m_nightAuctionMatch()
+    , m_nightOpen()
+    , m_nightClose()
+    , m_dayAuctionStart()
+    , m_dayAuctionMatch()
+    , m_morningOpen()
+    , m_morningBreakStart()
+    , m_morningBreakEnd()
+    , m_lunchStart()
+    , m_afternoonOpen()
+    , m_dayClose()
 {
 }
 
 AsterTradingDay::AsterTradingDay(const std::string& exchangeCode, const std::string& productCode, const AsterDate& calendarDate, bool tradingDay)
-    : m_exchangeCode(exchangeCode),
-      m_productCode(productCode),
-      m_calendarDate(calendarDate),
-      m_tradingDay(tradingDay),
-      m_nightAuctionStart(),
-      m_nightAuctionMatch(),
-      m_nightOpen(),
-      m_nightClose(),
-      m_dayAuctionStart(),
-      m_dayAuctionMatch(),
-      m_morningOpen(),
-      m_morningBreakStart(),
-      m_morningBreakEnd(),
-      m_lunchStart(),
-      m_afternoonOpen(),
-      m_dayClose()
+    : m_exchangeCode(exchangeCode)
+    , m_productCode(productCode)
+    , m_calendarDate(calendarDate)
+    , m_tradingDay(tradingDay)
+    , m_nightAuctionStart()
+    , m_nightAuctionMatch()
+    , m_nightOpen()
+    , m_nightClose()
+    , m_dayAuctionStart()
+    , m_dayAuctionMatch()
+    , m_morningOpen()
+    , m_morningBreakStart()
+    , m_morningBreakEnd()
+    , m_lunchStart()
+    , m_afternoonOpen()
+    , m_dayClose()
 {
 }
 

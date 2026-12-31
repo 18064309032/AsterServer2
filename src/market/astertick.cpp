@@ -3,32 +3,32 @@
 #include "astertick.h"
 
 AsterTick::AsterTick(const std::string& exchangeCode, const std::string& instrumentCode)
-    : m_exchangeCode(exchangeCode),
-      m_instrumentCode(instrumentCode),
-      m_tradingDay(),
-      m_actionDay(),
-      m_time(),
-      m_receivedAt(),
-      m_lastPrice(std::numeric_limits<double>::quiet_NaN()),
-      m_preSettlementPrice(std::numeric_limits<double>::quiet_NaN()),
-      m_preClosePrice(std::numeric_limits<double>::quiet_NaN()),
-      m_preOpenInterest(std::numeric_limits<double>::quiet_NaN()),
-      m_openPrice(std::numeric_limits<double>::quiet_NaN()),
-      m_highestPrice(std::numeric_limits<double>::quiet_NaN()),
-      m_lowestPrice(std::numeric_limits<double>::quiet_NaN()),
-      m_volume(-1),
-      m_turnover(std::numeric_limits<double>::quiet_NaN()),
-      m_openInterest(std::numeric_limits<double>::quiet_NaN()),
-      m_closePrice(std::numeric_limits<double>::quiet_NaN()),
-      m_settlementPrice(std::numeric_limits<double>::quiet_NaN()),
-      m_upperLimitPrice(std::numeric_limits<double>::quiet_NaN()),
-      m_lowerLimitPrice(std::numeric_limits<double>::quiet_NaN()),
-      m_preDelta(std::numeric_limits<double>::quiet_NaN()),
-      m_delta(std::numeric_limits<double>::quiet_NaN()),
-      m_averagePrice(std::numeric_limits<double>::quiet_NaN()),
-      m_bandingUpperPrice(std::numeric_limits<double>::quiet_NaN()),
-      m_bandingLowerPrice(std::numeric_limits<double>::quiet_NaN()),
-      m_orderBook()
+    : m_exchangeCode(exchangeCode)
+    , m_instrumentCode(instrumentCode)
+    , m_tradingDay()
+    , m_actionDay()
+    , m_time()
+    , m_receivedAt()
+    , m_lastPrice(std::numeric_limits<double>::quiet_NaN())
+    , m_preSettlementPrice(std::numeric_limits<double>::quiet_NaN())
+    , m_preClosePrice(std::numeric_limits<double>::quiet_NaN())
+    , m_preOpenInterest(std::numeric_limits<double>::quiet_NaN())
+    , m_openPrice(std::numeric_limits<double>::quiet_NaN())
+    , m_highestPrice(std::numeric_limits<double>::quiet_NaN())
+    , m_lowestPrice(std::numeric_limits<double>::quiet_NaN())
+    , m_volume(-1)
+    , m_turnover(std::numeric_limits<double>::quiet_NaN())
+    , m_openInterest(std::numeric_limits<double>::quiet_NaN())
+    , m_closePrice(std::numeric_limits<double>::quiet_NaN())
+    , m_settlementPrice(std::numeric_limits<double>::quiet_NaN())
+    , m_upperLimitPrice(std::numeric_limits<double>::quiet_NaN())
+    , m_lowerLimitPrice(std::numeric_limits<double>::quiet_NaN())
+    , m_preDelta(std::numeric_limits<double>::quiet_NaN())
+    , m_delta(std::numeric_limits<double>::quiet_NaN())
+    , m_averagePrice(std::numeric_limits<double>::quiet_NaN())
+    , m_bandingUpperPrice(std::numeric_limits<double>::quiet_NaN())
+    , m_bandingLowerPrice(std::numeric_limits<double>::quiet_NaN())
+    , m_orderBook()
 {
 }
 

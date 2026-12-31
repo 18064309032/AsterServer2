@@ -5,11 +5,11 @@
 #include "astertradinghours.h"
 
 AsterTradingHours::AsterTradingHours(const AsterTradingDay& day)
-    : m_exchangeCode(day.exchangeCode()),
-      m_productCode(day.productCode()),
-      m_calendarDate(day.calendarDate()),
-      m_tradingDay(day.isTradingDay()),
-      m_sessions()
+    : m_exchangeCode(day.exchangeCode())
+    , m_productCode(day.productCode())
+    , m_calendarDate(day.calendarDate())
+    , m_tradingDay(day.isTradingDay())
+    , m_sessions()
 {
     if (!m_tradingDay)
     {

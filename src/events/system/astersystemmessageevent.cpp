@@ -1,9 +1,9 @@
 #include "astersystemmessageevent.h"
 
 AsterSystemMessageEvent::AsterSystemMessageEvent(AsterSystemMessageEvent::Level level, const std::string& message)
-    : AsterEvent(Aster::EventType::SystemMessage),
-      m_level(level),
-      m_message(message)
+    : AsterEvent(Aster::EventType::SystemMessage)
+    , m_level(level)
+    , m_message(message)
 {
 }
 

@@ -103,7 +103,7 @@ std::int64_t AsterDateTime::microsecondsSinceEpoch() const
     {
         throw std::invalid_argument("未设置时间，无法读取微秒时间戳");
     }
-    return std::chrono::floor<std::chrono::microseconds>(m_timePoint.time_since_epoch()).count();
+    return m_timePoint.time_since_epoch().count();
 }
 
 AsterDateTime AsterDateTime::currentDateTime()

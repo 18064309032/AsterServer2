@@ -3,30 +3,30 @@
 #include "asterpositionsnapshot.h"
 
 AsterPositionSnapshot::AsterPositionSnapshot(std::int64_t accountId, const std::string& exchangeCode, const std::string& instrumentCode)
-    : m_accountId(accountId),
-      m_exchangeCode(exchangeCode),
-      m_instrumentCode(instrumentCode),
-      m_tradingDay(),
-      m_snapshotAt(),
-      m_direction(),
-      m_hedge(),
-      m_positionDate(),
-      m_position(-1),
-      m_todayPosition(-1),
-      m_ydPosition(-1),
-      m_longFrozen(-1),
-      m_shortFrozen(-1),
-      m_openVolume(-1),
-      m_closeVolume(-1),
-      m_positionCost(std::numeric_limits<double>::quiet_NaN()),
-      m_openCost(std::numeric_limits<double>::quiet_NaN()),
-      m_margin(std::numeric_limits<double>::quiet_NaN()),
-      m_frozenMargin(std::numeric_limits<double>::quiet_NaN()),
-      m_commission(std::numeric_limits<double>::quiet_NaN()),
-      m_closeProfit(std::numeric_limits<double>::quiet_NaN()),
-      m_positionProfit(std::numeric_limits<double>::quiet_NaN()),
-      m_preSettlementPrice(std::numeric_limits<double>::quiet_NaN()),
-      m_settlementPrice(std::numeric_limits<double>::quiet_NaN())
+    : m_accountId(accountId)
+    , m_exchangeCode(exchangeCode)
+    , m_instrumentCode(instrumentCode)
+    , m_tradingDay()
+    , m_snapshotAt()
+    , m_direction()
+    , m_hedge()
+    , m_positionDate()
+    , m_position(-1)
+    , m_todayPosition(-1)
+    , m_ydPosition(-1)
+    , m_longFrozen(-1)
+    , m_shortFrozen(-1)
+    , m_openVolume(-1)
+    , m_closeVolume(-1)
+    , m_positionCost(std::numeric_limits<double>::quiet_NaN())
+    , m_openCost(std::numeric_limits<double>::quiet_NaN())
+    , m_margin(std::numeric_limits<double>::quiet_NaN())
+    , m_frozenMargin(std::numeric_limits<double>::quiet_NaN())
+    , m_commission(std::numeric_limits<double>::quiet_NaN())
+    , m_closeProfit(std::numeric_limits<double>::quiet_NaN())
+    , m_positionProfit(std::numeric_limits<double>::quiet_NaN())
+    , m_preSettlementPrice(std::numeric_limits<double>::quiet_NaN())
+    , m_settlementPrice(std::numeric_limits<double>::quiet_NaN())
 {
 }
 

@@ -3,14 +3,14 @@
 #include "asterorderbook.h"
 
 AsterOrderBook::AsterOrderBook()
-    : m_bids(),
-      m_asks()
+    : m_bids()
+    , m_asks()
 {
 }
 
 AsterOrderBook::AsterOrderBook(const std::array<AsterPriceLevel, 5>& bids, const std::array<AsterPriceLevel, 5>& asks)
-    : m_bids(bids),
-      m_asks(asks)
+    : m_bids(bids)
+    , m_asks(asks)
 {
 }
 

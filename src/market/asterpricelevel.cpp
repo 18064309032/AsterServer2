@@ -4,14 +4,14 @@
 #include "asterpricelevel.h"
 
 AsterPriceLevel::AsterPriceLevel()
-    : m_price(std::numeric_limits<double>::quiet_NaN()),
-      m_volume(-1)
+    : m_price(std::numeric_limits<double>::quiet_NaN())
+    , m_volume(-1)
 {
 }
 
 AsterPriceLevel::AsterPriceLevel(double price, int volume)
-    : m_price(price),
-      m_volume(volume)
+    : m_price(price)
+    , m_volume(volume)
 {
 }
 

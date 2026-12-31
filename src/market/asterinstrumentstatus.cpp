@@ -1,11 +1,11 @@
 #include "asterinstrumentstatus.h"
 
 AsterInstrumentStatus::AsterInstrumentStatus(const std::string& exchangeCode, const std::string& instrumentCode)
-    : m_exchangeCode(exchangeCode),
-      m_instrumentCode(instrumentCode),
-      m_status(AsterInstrumentStatus::Status::Unknown),
-      m_effectiveAt(),
-      m_receivedAt()
+    : m_exchangeCode(exchangeCode)
+    , m_instrumentCode(instrumentCode)
+    , m_status(AsterInstrumentStatus::Status::Unknown)
+    , m_effectiveAt()
+    , m_receivedAt()
 {
 }
 

@@ -1,11 +1,11 @@
 #include "asterpositionsnapshotquery.h"
 
 AsterPositionSnapshotQuery::AsterPositionSnapshotQuery(std::int64_t accountId)
-    : m_accountId(accountId),
-      m_beginTime(),
-      m_endTime(),
-      m_offset(0),
-      m_limit(0)
+    : m_accountId(accountId)
+    , m_beginTime()
+    , m_endTime()
+    , m_offset(0)
+    , m_limit(0)
 {
 }
 

@@ -1,8 +1,8 @@
 #include "astertimerevent.h"
 
 AsterTimerEvent::AsterTimerEvent(std::uint64_t timerId)
-    : AsterEvent(Aster::EventType::Timer),
-      m_timerId(timerId)
+    : AsterEvent(Aster::EventType::Timer)
+    , m_timerId(timerId)
 {
 }
 

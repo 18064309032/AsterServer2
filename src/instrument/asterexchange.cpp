@@ -1,17 +1,17 @@
 #include "asterexchange.h"
 
 AsterExchange::AsterExchange(const std::string& code)
-    : m_code(code),
-      m_name(),
-      m_shortName(),
-      m_countryCode(),
-      m_countryName(),
-      m_timezone(),
-      m_website(),
-      m_address(),
-      m_phone(),
-      m_email(),
-      m_description()
+    : m_code(code)
+    , m_name()
+    , m_shortName()
+    , m_countryCode()
+    , m_countryName()
+    , m_timezone()
+    , m_website()
+    , m_address()
+    , m_phone()
+    , m_email()
+    , m_description()
 {
 }
 

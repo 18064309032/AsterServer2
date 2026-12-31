@@ -3,9 +3,9 @@
 #include "astertradingsession.h"
 
 AsterTradingSession::AsterTradingSession(AsterTradingSession::Type type, const AsterDateTime& start, const AsterDateTime& end)
-    : m_type(type),
-      m_startTime(start),
-      m_endTime(end)
+    : m_type(type)
+    , m_startTime(start)
+    , m_endTime(end)
 {
 }
 

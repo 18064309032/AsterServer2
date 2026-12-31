@@ -23,6 +23,7 @@ endfunction()
 
 add_executable(AsterServer)
 aster_register_sources(
+    astertypedef.h
     asterdate.h asterdate.cpp
     astertime.h astertime.cpp
     asterdatetime.h asterdatetime.cpp
@@ -30,7 +31,10 @@ aster_register_sources(
     asterserverconfig.h asterserverconfig.cpp
     asterthreaddata.h asterthreaddata.cpp
     asterobject.h asterobject.cpp
+    astereventdispatcher.h astereventdispatcher.cpp
+    astereventloop.h astereventloop.cpp
     asterapplication.h asterapplication.cpp
+    asterapplifecycle.h asterapplifecycle.cpp
 )
 add_subdirectory(calendar)
 add_subdirectory(events)

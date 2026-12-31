@@ -3,20 +3,20 @@
 #include "asterbar.h"
 
 AsterBar::AsterBar(const std::string& exchangeCode, const std::string& instrumentCode, const AsterInterval& interval)
-    : m_exchangeCode(exchangeCode),
-      m_instrumentCode(instrumentCode),
-      m_interval(interval),
-      m_beginTime(),
-      m_endTime(),
-      m_tradingDay(),
-      m_open(std::numeric_limits<double>::quiet_NaN()),
-      m_high(std::numeric_limits<double>::quiet_NaN()),
-      m_low(std::numeric_limits<double>::quiet_NaN()),
-      m_close(std::numeric_limits<double>::quiet_NaN()),
-      m_volume(-1),
-      m_turnover(std::numeric_limits<double>::quiet_NaN()),
-      m_openInterest(std::numeric_limits<double>::quiet_NaN()),
-      m_closed(false)
+    : m_exchangeCode(exchangeCode)
+    , m_instrumentCode(instrumentCode)
+    , m_interval(interval)
+    , m_beginTime()
+    , m_endTime()
+    , m_tradingDay()
+    , m_open(std::numeric_limits<double>::quiet_NaN())
+    , m_high(std::numeric_limits<double>::quiet_NaN())
+    , m_low(std::numeric_limits<double>::quiet_NaN())
+    , m_close(std::numeric_limits<double>::quiet_NaN())
+    , m_volume(-1)
+    , m_turnover(std::numeric_limits<double>::quiet_NaN())
+    , m_openInterest(std::numeric_limits<double>::quiet_NaN())
+    , m_closed(false)
 {
 }
 

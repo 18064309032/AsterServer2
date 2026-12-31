@@ -1,10 +1,10 @@
 #include "astermaincontractmappingquery.h"
 
 AsterMainContractMappingQuery::AsterMainContractMappingQuery(const std::string& exchangeCode, const std::string& productCode)
-    : m_exchangeCode(exchangeCode),
-      m_productCode(productCode),
-      m_firstDay(),
-      m_lastDay()
+    : m_exchangeCode(exchangeCode)
+    , m_productCode(productCode)
+    , m_firstDay()
+    , m_lastDay()
 {
 }
 

@@ -1,20 +1,20 @@
 #include "asteraccount.h"
 
 AsterAccount::AsterAccount(const std::string& environment, const std::string& brokerCode, const std::string& userId)
-    : m_id(0),
-      m_name(),
-      m_brokerCode(brokerCode),
-      m_brokerName(),
-      m_userId(userId),
-      m_investorId(),
-      m_accountId(),
-      m_environment(environment),
-      m_mdFronts(),
-      m_tdFronts(),
-      m_appId(),
-      m_productInfo(),
-      m_enabled(false),
-      m_description()
+    : m_id(0)
+    , m_name()
+    , m_brokerCode(brokerCode)
+    , m_brokerName()
+    , m_userId(userId)
+    , m_investorId()
+    , m_accountId()
+    , m_environment(environment)
+    , m_mdFronts()
+    , m_tdFronts()
+    , m_appId()
+    , m_productInfo()
+    , m_enabled(false)
+    , m_description()
 {
 }
 

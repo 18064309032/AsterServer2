@@ -1,13 +1,13 @@
 #include "asterbarquery.h"
 
 AsterBarQuery::AsterBarQuery(const std::string& exchangeCode, const std::string& instrumentCode, const AsterInterval& interval)
-    : m_exchangeCode(exchangeCode),
-      m_instrumentCode(instrumentCode),
-      m_interval(interval),
-      m_beginTime(),
-      m_endTime(),
-      m_offset(0),
-      m_limit(0)
+    : m_exchangeCode(exchangeCode)
+    , m_instrumentCode(instrumentCode)
+    , m_interval(interval)
+    , m_beginTime()
+    , m_endTime()
+    , m_offset(0)
+    , m_limit(0)
 {
 }
 

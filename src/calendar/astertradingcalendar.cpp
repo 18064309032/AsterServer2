@@ -6,10 +6,10 @@
 #include "astertradingcalendar.h"
 
 AsterTradingCalendar::AsterTradingCalendar(const std::string& exchangeCode, const std::string& productCode, const std::vector<AsterTradingDay>& days)
-    : m_exchangeCode(exchangeCode),
-      m_productCode(productCode),
-      m_days(days),
-      m_invalidDay()
+    : m_exchangeCode(exchangeCode)
+    , m_productCode(productCode)
+    , m_days(days)
+    , m_invalidDay()
 {
     if (m_exchangeCode.empty() || m_productCode.empty())
     {

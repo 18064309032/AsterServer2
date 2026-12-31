@@ -3,38 +3,38 @@
 #include "asterorder.h"
 
 AsterOrder::AsterOrder(std::int64_t accountId, const std::string& exchangeCode, const std::string& instrumentCode)
-    : m_id(0),
-      m_accountId(accountId),
-      m_exchangeCode(exchangeCode),
-      m_instrumentCode(instrumentCode),
-      m_tradingDay(),
-      m_frontId(-1),
-      m_sessionId(-1),
-      m_orderRef(),
-      m_orderSysId(),
-      m_orderLocalId(),
-      m_source(),
-      m_reference(),
-      m_direction(),
-      m_offsetFlags(),
-      m_hedgeFlags(),
-      m_priceType(),
-      m_limitPrice(std::numeric_limits<double>::quiet_NaN()),
-      m_volume(-1),
-      m_timeCondition(),
-      m_volumeCondition(),
-      m_minVolume(-1),
-      m_forceCloseReason(),
-      m_status(),
-      m_submitStatus(),
-      m_statusMsg(),
-      m_tradedVolume(-1),
-      m_remainingVolume(-1),
-      m_insertDate(),
-      m_insertTime(),
-      m_updateTime(),
-      m_cancelTime(),
-      m_receivedAt()
+    : m_id(0)
+    , m_accountId(accountId)
+    , m_exchangeCode(exchangeCode)
+    , m_instrumentCode(instrumentCode)
+    , m_tradingDay()
+    , m_frontId(-1)
+    , m_sessionId(-1)
+    , m_orderRef()
+    , m_orderSysId()
+    , m_orderLocalId()
+    , m_source()
+    , m_reference()
+    , m_direction()
+    , m_offsetFlags()
+    , m_hedgeFlags()
+    , m_priceType()
+    , m_limitPrice(std::numeric_limits<double>::quiet_NaN())
+    , m_volume(-1)
+    , m_timeCondition()
+    , m_volumeCondition()
+    , m_minVolume(-1)
+    , m_forceCloseReason()
+    , m_status()
+    , m_submitStatus()
+    , m_statusMsg()
+    , m_tradedVolume(-1)
+    , m_remainingVolume(-1)
+    , m_insertDate()
+    , m_insertTime()
+    , m_updateTime()
+    , m_cancelTime()
+    , m_receivedAt()
 {
 }
 

@@ -3,26 +3,26 @@
 #include "astertrade.h"
 
 AsterTrade::AsterTrade(std::int64_t accountId, const std::string& exchangeCode, const std::string& instrumentCode)
-    : m_id(0),
-      m_accountId(accountId),
-      m_orderId(0),
-      m_exchangeCode(exchangeCode),
-      m_instrumentCode(instrumentCode),
-      m_tradingDay(),
-      m_tradeId(),
-      m_orderSysId(),
-      m_orderRef(),
-      m_orderLocalId(),
-      m_direction(),
-      m_offset(),
-      m_hedge(),
-      m_price(std::numeric_limits<double>::quiet_NaN()),
-      m_volume(-1),
-      m_tradeDate(),
-      m_tradeTime(),
-      m_tradeType(),
-      m_priceSource(),
-      m_receivedAt()
+    : m_id(0)
+    , m_accountId(accountId)
+    , m_orderId(0)
+    , m_exchangeCode(exchangeCode)
+    , m_instrumentCode(instrumentCode)
+    , m_tradingDay()
+    , m_tradeId()
+    , m_orderSysId()
+    , m_orderRef()
+    , m_orderLocalId()
+    , m_direction()
+    , m_offset()
+    , m_hedge()
+    , m_price(std::numeric_limits<double>::quiet_NaN())
+    , m_volume(-1)
+    , m_tradeDate()
+    , m_tradeTime()
+    , m_tradeType()
+    , m_priceSource()
+    , m_receivedAt()
 {
 }
 

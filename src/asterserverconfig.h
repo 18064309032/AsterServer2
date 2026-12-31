@@ -28,6 +28,11 @@ public:
 
 public:
     /**
+     * @brief 初始化默认字段，供加载配置后赋值；默认对象不代表配置已经加载或校验。
+     */
+    AsterServerConfig();
+
+    /**
      * @brief 校验并复制启动参数，不保留 JSON 引用。字段缺失、类型或取值错误时抛出 std::invalid_argument。
      *
      * @param custom Drogon 配置中的 custom_config 对象。

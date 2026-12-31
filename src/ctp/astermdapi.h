@@ -29,14 +29,6 @@ public:
 
 public:
     /**
-     * @brief 读取行情接口版本。
-     *
-     * @return SDK 版本字符串。
-     */
-    static std::string getApiVersion();
-
-public:
-    /**
      * @brief 创建原生行情实例并注册当前对象接收 SPI 回调。调用 registerFront() 后才启动连接。
      *
      * @param flowPath 本地编码的行情流文件目录。
@@ -62,9 +54,9 @@ public:
     /**
      * @brief 按顺序注册全部前置地址后启动行情接口，每个实例调用一次。
      *
-     * @param addresses 可写的前置地址列表。
+     * @param addresses 按值接收的前置地址列表，内部副本供 SDK 读取，不修改调用方资料。
      */
-    void registerFront(std::vector<std::string>& addresses);
+    void registerFront(std::vector<std::string> addresses);
 
     /**
      * @brief 注册名字服务器地址。
@@ -149,6 +141,14 @@ public:
      * @return CTP 同步返回码。
      */
     int reqQryMulticastInstrument(int topicId, const std::string& nativeCode, int requestId);
+
+public:
+    /**
+     * @brief 读取行情接口版本。
+     *
+     * @return SDK 版本字符串。
+     */
+    static std::string getApiVersion();
 
 private:
     /**

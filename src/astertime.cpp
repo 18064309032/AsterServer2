@@ -93,7 +93,8 @@ std::string AsterTime::toString() const
     {
         return std::string();
     }
-    return std::format("{:02}:{:02}:{:02}.{:06}", hour(), minute(), second(), microsecond());
+    const std::chrono::hh_mm_ss<std::chrono::microseconds> time(m_time);
+    return std::format("{:02}:{:02}:{:02}.{:06}", time.hours().count(), time.minutes().count(), time.seconds().count(), time.subseconds().count());
 }
 
 std::int64_t AsterTime::millisecondsSinceStartOfDay() const

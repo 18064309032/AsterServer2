@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <string>
@@ -13,143 +14,151 @@
 #include "asterinstrument.h"
 #include "asterloginresponse.h"
 #include "astermulticastinstrument.h"
+#include "asterobject.h"
+#include "asterserverconfig.h"
 #include "astertick.h"
 #include "astertime.h"
+#include "astertypedef.h"
 
-class AsterAccount;
-class AsterEventEngine;
+class AsterAccountChangedEvent;
+class AsterAppStopEvent;
+class AsterLoginRequest;
 class AsterMdApi;
-
-enum class AsterSubscriptionType
-{
-    MarketData,
-    ForQuote
-};
-
-enum class AsterSubscriptionAction
-{
-    Subscribe,
-    Unsubscribe
-};
+class AsterMdConnectionEvent;
+class AsterMdHeartbeatEvent;
+class AsterMdLoginEvent;
+class AsterMdLogoutEvent;
+class AsterMdMulticastEvent;
+class AsterMdErrorEvent;
+class AsterMdSubscriptionEvent;
+class AsterMdTickEvent;
+class AsterMdForQuoteEvent;
 
 /**
- * @brief 持有行情接入实例。所有接收方法仅由行情 API 在主循环调用。
+ * @brief 持有行情接入实例，在主循环处理账户变化和行情 API 广播事件。
  */
-class AsterMarketEngine
+class AsterMarketEngine : public AsterObject
 {
 public:
     /**
      * @brief 创建行情接收端，构造时不连接前置。
      *
-     * @param eventEngine 借用的事件引擎，须晚于行情引擎销毁。
+     * @param parent 拥有行情引擎的父对象。
      */
-    explicit AsterMarketEngine(AsterEventEngine& eventEngine);
+    explicit AsterMarketEngine(AsterObject* parent = nullptr);
 
     /**
      * @brief 主循环结束后销毁，先释放 API 再销毁接收状态。
      */
-    ~AsterMarketEngine();
+    ~AsterMarketEngine() override;
+
+private:
+    /**
+     * @brief 使用当前账户启动行情连接；已有实例时不重复创建，运行中不支持切换账户。
+     *
+     * @param event 当前选用账户变化通知，仅在本次调用期间借用。
+     */
+    void onAccountChanged(AsterAccountChangedEvent* event);
 
     /**
-     * @brief 准备账户流目录并启动行情接入。
+     * @brief 清理上一会话状态，连接成功后提交登录，断开时记录原因。
      *
-     * @param account 行情账户。
-     *
-     * @return 初始化提交结果。
+     * @param event 本次分发期间借用的行情事件。
      */
-    AsterError initialize(const AsterAccount& account);
+    void onConnectionChanged(AsterMdConnectionEvent* event);
+
+    /**
+     * @brief 记录心跳告警，不据此认定连接已经断开。
+     *
+     * @param event 本次分发期间借用的行情事件。
+     */
+    void onHeartbeatWarning(AsterMdHeartbeatEvent* event) const;
+
+    /**
+     * @brief 按当前请求编号处理登录回报，失败、断开或过期回报不建立登录状态。
+     *
+     * @param event 本次分发期间借用的行情事件。
+     */
+    void onLogin(AsterMdLoginEvent* event);
+
+    /**
+     * @brief 核对登出身份，仅在成功末条时清理会话。
+     *
+     * @param event 本次分发期间借用的行情事件。
+     */
+    void onLogout(AsterMdLogoutEvent* event);
+
+    /**
+     * @brief 保存成功的组播查询记录，空末条不创建记录。
+     *
+     * @param event 本次分发期间借用的行情事件。
+     */
+    void onMulticastInstrument(AsterMdMulticastEvent* event);
+
+    /**
+     * @brief 记录接入错误，不输出原始报文或凭据。
+     *
+     * @param event 本次分发期间借用的行情事件。
+     */
+    void onError(AsterMdErrorEvent* event) const;
+
+    /**
+     * @brief 根据成功回报维护行情或询价订阅集合。
+     *
+     * @param event 本次分发期间借用的行情事件。
+     */
+    void onSubscription(AsterMdSubscriptionEvent* event);
+
+    /**
+     * @brief 复制行情并完成合约映射，保留原始时刻等待日历核验。
+     *
+     * @param event 本次分发期间借用的行情事件。
+     */
+    void onTick(AsterMdTickEvent* event);
+
+    /**
+     * @brief 复制询价通知并完成合约映射，保存最近通知。
+     *
+     * @param event 本次分发期间借用的行情事件。
+     */
+    void onForQuote(AsterMdForQuoteEvent* event);
+
+    /**
+     * @brief 释放行情接口、清理会话并报告停止完成。
+     *
+     * @param event 本次应用停止通知。
+     */
+    void appStopEvent(AsterAppStopEvent* event);
 
 public:
     /**
-     * @brief 开始新连接，旧连接的登录和实订状态不再有效。
+     * @brief 读取当前生命周期状态。
+     *
+     * @return 所属线程维护的引擎状态。
      */
-    void onConnected();
+    Aster::EngineState state() const noexcept;
 
     /**
-     * @brief 清理连接相关状态并记录断开原因。
+     * @brief 查询引擎是否可接受业务操作。
      *
-     * @param reason 柜台断开原因编号。
+     * @return 状态为 Available 时返回真。
      */
-    void onDisconnected(int reason);
+    bool isAvailable() const noexcept;
 
     /**
-     * @brief 记录心跳异常，不据此判断前置已断开。
+     * @brief 查询引擎是否已经启动且尚未停止。
      *
-     * @param seconds 距上次通信的秒数。
+     * @return 状态既非 Created 也非 Stopped 时返回真。
      */
-    void onHeartbeatWarning(int seconds) const;
+    bool isRunning() const noexcept;
 
     /**
-     * @brief 保留成功的登录回报，失败时不建立登录状态。
+     * @brief 查询引擎是否完成停止。
      *
-     * @param response 共享只读快照，无记录时为空。
-     * @param error 柜台响应错误。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否为本批最后响应。
+     * @return 状态为 Stopped 时返回真。
      */
-    void onLogin(std::shared_ptr<const AsterLoginResponse> response, const AsterError& error, int requestId, bool isLast);
+    bool isStopped() const noexcept;
 
-    /**
-     * @brief 核对响应身份，仅在成功结束时清除登录状态。
-     *
-     * @param brokerCode 回报中的经纪公司代码。
-     * @param userId 登录账号。
-     * @param hasRecord 是否存在身份记录。
-     * @param error 柜台响应错误。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否为本批最后响应。
-     */
-    void onLogout(const std::string& brokerCode, const std::string& userId, bool hasRecord, const AsterError& error, int requestId, bool isLast);
-
-    /**
-     * @brief 按主题及合约序号保存返回的映射，空末条不创建记录。
-     *
-     * @param record 组播资料，无记录时为空。
-     * @param error 查询错误。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否为本批最后响应。
-     */
-    void onMulticastInstrument(const std::shared_ptr<const AsterMulticastInstrument>& record, const AsterError& error, int requestId, bool isLast);
-
-    /**
-     * @brief 记录接入失败，不输出原始报文或凭据。
-     *
-     * @param error 接入错误。
-     * @param requestId 原生请求编号，独立通知时为零。
-     * @param isLast 是否为本批最后响应。
-     */
-    void onError(const AsterError& error, int requestId, bool isLast) const;
-
-    /**
-     * @brief 仅按成功的单条响应更新对应订阅集合。
-     *
-     * @param type 行情或询价。
-     * @param action 订阅或退订。
-     * @param nativeCode 原生合约代码。
-     * @param hasRecord 是否有合约记录。
-     * @param error 响应错误。
-     * @param requestId 柜台请求编号。
-     * @param isLast 是否为本批最后响应。
-     */
-    void onSubscription(AsterSubscriptionType type, AsterSubscriptionAction action, const std::string& nativeCode, bool hasRecord,
-                        const AsterError& error, int requestId, bool isLast);
-
-    /**
-     * @brief 保存待日历核验的最新行情，不发布为已校时行情。
-     *
-     * @param tick 接管包含柜台原生代码的行情。
-     * @param updateTime 原始日内更新时间，包含毫秒。
-     */
-    void onTick(AsterTick tick, const AsterTime& updateTime);
-
-    /**
-     * @brief 按合约保留最近一次市场询价通知。
-     *
-     * @param notice 接管包含柜台原生代码的询价通知。
-     */
-    void onForQuote(AsterForQuote notice);
-
-public:
     /**
      * @brief 整批替换合约映射，标识缺失或同一交易所存在重复原生编码时抛出异常，原映射不变。
      *
@@ -169,10 +178,36 @@ public:
 
 private:
     /**
+     * @brief 在所属线程更新状态，仅在状态变化时同步广播；停止后忽略迟到的可用性更新。
+     *
+     * @param state 新的引擎状态。
+     * @param error 状态变化附带的错误，省略时表示没有错误。
+     *
+     * @throws std::logic_error 调用线程不符或状态转换非法。
+     */
+    void setState(Aster::EngineState state, const AsterError& error = AsterError());
+
+    /**
+     * @brief 通过现有系统消息事件广播操作错误。
+     *
+     * @param message 不含敏感信息的错误说明。
+     */
+    void error(const std::string& message) const;
+
+    /**
      * @brief 清除登录、订阅和会话内的临时数据，保留合约资料。
      */
     void clearSession();
 
+public:
+    /**
+     * @brief 处理应用启停、账户变化和行情 API 广播通知，其他事件交给对象基类。
+     *
+     * @param event 本次分发期间借用的事件。
+     *
+     * @return 已识别输入返回真，其他事件返回基类处理结果。
+     */
+    bool event(AsterEvent* event) override;
 
 private:
     AsterMarketEngine(const AsterMarketEngine&) = delete;
@@ -186,7 +221,12 @@ private:
 
     using PendingTick = std::pair<AsterTick, AsterTime>; ///< 已映射的行情快照及待校验的柜台时刻。
 
-    AsterEventEngine& m_events; ///< 提供接入配置及主循环。
+    Aster::EngineState m_state; ///< 所属线程维护的生命周期状态。
+
+    AsterServerConfig m_config; ///< 本次启动的接入及登录配置。
+    std::int64_t m_accountId; ///< 已创建行情接口的账户编号，0 表示尚未创建。
+    std::unique_ptr<AsterLoginRequest> m_loginRequest; ///< 当前账户的登录参数，重连时复用，停止时清理。
+    int m_loginRequestId; ///< 最近一次自动登录请求编号，每次连接成功后递增。
     bool m_connected; ///< 当前前置是否已连接。
     std::shared_ptr<const AsterLoginResponse> m_login; ///< 当前会话的成功登录回报。
     std::unordered_set<std::string> m_marketSubscriptions; ///< 柜台确认的行情订阅。

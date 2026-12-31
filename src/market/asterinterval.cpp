@@ -1,10 +1,10 @@
 #include "asterinterval.h"
 
 AsterInterval::AsterInterval(const std::string& code, const std::string& name, AsterInterval::Unit unit, int multiplier)
-    : m_code(code),
-      m_name(name),
-      m_unit(unit),
-      m_multiplier(multiplier)
+    : m_code(code)
+    , m_name(name)
+    , m_unit(unit)
+    , m_multiplier(multiplier)
 {
 }
 

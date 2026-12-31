@@ -3,13 +3,13 @@
 #include "astermaincontractmapping.h"
 
 AsterMainContractMapping::AsterMainContractMapping(const std::string& exchangeCode, const std::string& productCode)
-    : m_exchangeCode(exchangeCode),
-      m_productCode(productCode),
-      m_tradingDay(),
-      m_fromCode(),
-      m_toCode(),
-      m_fromPrice(std::numeric_limits<double>::quiet_NaN()),
-      m_toPrice(std::numeric_limits<double>::quiet_NaN())
+    : m_exchangeCode(exchangeCode)
+    , m_productCode(productCode)
+    , m_tradingDay()
+    , m_fromCode()
+    , m_toCode()
+    , m_fromPrice(std::numeric_limits<double>::quiet_NaN())
+    , m_toPrice(std::numeric_limits<double>::quiet_NaN())
 {
 }
 

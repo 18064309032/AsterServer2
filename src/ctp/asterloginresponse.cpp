@@ -1,22 +1,22 @@
 #include "asterloginresponse.h"
 
 AsterLoginResponse::AsterLoginResponse(const std::string& brokerCode, const std::string& userId)
-    : m_brokerCode(brokerCode),
-      m_userId(userId),
-      m_tradingDay(),
-      m_loginTime(),
-      m_systemName(),
-      m_systemVersion(),
-      m_maxOrderRef(),
-      m_frontId(0),
-      m_sessionId(0),
-      m_hasSessionIdentity(false),
-      m_shfeTime(),
-      m_dceTime(),
-      m_czceTime(),
-      m_cffexTime(),
-      m_ineTime(),
-      m_gfexTime()
+    : m_brokerCode(brokerCode)
+    , m_userId(userId)
+    , m_tradingDay()
+    , m_loginTime()
+    , m_systemName()
+    , m_systemVersion()
+    , m_maxOrderRef()
+    , m_frontId(0)
+    , m_sessionId(0)
+    , m_hasSessionIdentity(false)
+    , m_shfeTime()
+    , m_dceTime()
+    , m_czceTime()
+    , m_cffexTime()
+    , m_ineTime()
+    , m_gfexTime()
 {
 }
 

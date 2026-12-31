@@ -1,14 +1,14 @@
 #include "astererror.h"
 
 AsterError::AsterError() noexcept
-    : m_code(0),
-      m_message()
+    : m_code(0)
+    , m_message()
 {
 }
 
 AsterError::AsterError(int code, const std::string& message)
-    : m_code(code),
-      m_message(message)
+    : m_code(code)
+    , m_message(message)
 {
 }
 
